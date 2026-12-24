@@ -87,6 +87,7 @@ export const authRouter = createRouter({
       })
     )
     .mutation(async ({ input }) => {
+      throw new Error("El registro publico esta deshabilitado");
       const db = getDb();
       const existing = await db
         .select()

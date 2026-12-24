@@ -9,6 +9,9 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { ScanLine } from "lucide-react";
+import { QrPdfButton } from "@/components/QrPdfButton";
+import { CuentasCards } from "@/components/CuentasCards";
 
 function AnimatedNumber({ value, prefix = "", duration = 800 }: { value: number | string; prefix?: string; duration?: number }) {
   const [display, setDisplay] = useState("0");
@@ -125,6 +128,8 @@ export function CashierDashboard() {
         ))}
       </div>
 
+      <CuentasCards />
+
       {/* Nueva Venta Button */}
       <div className="mb-8 flex justify-center">
         <button
@@ -137,6 +142,17 @@ export function CashierDashboard() {
           <PlusCircle className="h-7 w-7" />
           NUEVA VENTA
         </button>
+      </div>
+
+      <div className="mb-8 flex flex-wrap justify-center gap-4">
+        <button
+          onClick={() => navigate("/cashier/charge")}
+          className="flex items-center gap-3 rounded-2xl bg-emerald-600 px-8 py-5 text-lg font-bold text-white shadow-lg hover:bg-emerald-700"
+        >
+          <ScanLine className="h-6 w-6" />
+          CARGAR QR (escanear tarjeta)
+        </button>
+        <QrPdfButton className="px-6 py-5 text-base" />
       </div>
 
       {/* Recent Transactions */}

@@ -1,3 +1,5 @@
+import { QrPdfButton } from "@/components/QrPdfButton";
+import { CuentasCards } from "@/components/CuentasCards";
 import { useState, useEffect } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { trpc } from "@/providers/trpc";
@@ -156,6 +158,11 @@ export function AdminDashboard() {
 
   return (
     <div className="mx-auto max-w-6xl">
+      <div className="mb-6 flex flex-wrap gap-3">
+        <QrPdfButton />
+        <button onClick={() => navigate("/cashier/charge")} className="rounded-xl bg-emerald-600 px-5 py-3 text-sm font-bold text-white shadow hover:bg-emerald-700">Cargar QR en caja</button>
+      </div>
+      <CuentasCards />
       <Tabs
         value={activeTab}
         onValueChange={(v) => navigate(tabRoutes[v])}

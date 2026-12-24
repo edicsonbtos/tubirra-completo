@@ -4,6 +4,7 @@ import NotFound from "./pages/NotFound";
 import { ModeSelect } from "./pages/ModeSelect";
 import { CashierDashboard } from "./pages/CashierDashboard";
 import { NewSale } from "./pages/NewSale";
+import { ChargeQR } from "./pages/ChargeQR";
 import { BarMode } from "./pages/BarMode";
 import { AdminDashboard } from "./pages/AdminDashboard";
 import { Prices } from "./pages/Prices";
@@ -24,6 +25,7 @@ export default function App() {
           <Route element={<Layout />}>
             <Route path="/cashier" element={<CashierDashboard />} />
             <Route path="/cashier/new-sale" element={<NewSale />} />
+            <Route path="/cashier/charge" element={<ChargeQR />} />
           </Route>
         </Route>
         <Route element={<RoleProtectedRoute allowedRoles={["bartender", "super_admin"]} />}>

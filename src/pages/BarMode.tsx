@@ -1,3 +1,4 @@
+import { normalizeCode } from "@/lib/qr";
 import { useState, useRef, useEffect } from "react";
 import { useNavigate } from "react-router";
 import { Html5Qrcode } from "html5-qrcode";
@@ -14,6 +15,21 @@ export function BarMode() {
 
   const beep = () => {
     try { const c = new AudioContext(), o = c.createOscillator(), g = c.createGain(); o.connect(g); g.connect(c.destination); o.frequency.value = 880; g.gain.value = 0.1; o.start(); o.stop(c.currentTime + 0.1); } catch {}
+  };
+
+  const [manual, setManual] = useState("");
+  const lookup = async (text: string) => {
+    try {
+      const res = await fetch("/api/trpc/scan.validate?input=" + encodeURIComponent(JSON.stringify({ json: { sessionId: normalizeCode(text), deviceType: "bar" } })), {
+        headers: { Authorization: "Bearer " + (localStorage.getItem("tubirra_token") || "") },
+      });
+      const json = await res.json();
+      const data = json.result?.data?.json;
+      if (!data?.valid) { setSession(null); setView("result"); return; }
+      setSession(data);
+      setView("result");
+      if (data.remainingBirras <= 0) setTimeout(reset, 3000);
+    } catch { setSession(null); setView("result"); }
   };
 
   const reset = () => {
@@ -34,7 +50,7 @@ export function BarMode() {
         await scanner.stop();
         scannerRef.current = null;
         try {
-          const res = await fetch(`/api/trpc/scan.validate?input=${encodeURIComponent(JSON.stringify({ json: { sessionId: text.trim(), deviceType: "bar" } }))}`, {
+          const res = await fetch(`/api/trpc/scan.validate?input=${encodeURIComponent(JSON.stringify({ json: { sessionId: normalizeCode(text), deviceType: "bar" } }))}`, {
             headers: { Authorization: `Bearer ${localStorage.getItem("tubirra_token") || ""}` },
           });
           const json = await res.json();
@@ -67,6 +83,10 @@ export function BarMode() {
       <button onClick={() => setView("scanning")} className="flex flex-col items-center gap-4 rounded-3xl bg-blue-600 px-16 py-12 text-2xl font-bold shadow-lg hover:scale-105 active:scale-95">
         <ScanLine className="h-12 w-12" />ESCANEAR QR
       </button>
+      <form className="mt-8 flex gap-2" onSubmit={(e) => { e.preventDefault(); if (manual.trim()) lookup(manual); }}>
+        <input value={manual} onChange={(e) => setManual(e.target.value)} placeholder="O escribe el código, ej. BIR-0001" className="rounded-lg border border-slate-600 bg-slate-800 px-4 py-3 font-mono uppercase text-white" />
+        <button type="submit" className="rounded-lg bg-slate-700 px-5 py-3 font-semibold">Buscar</button>
+      </form>
       <button onClick={() => navigate("/mode")} className="mt-8 flex items-center gap-2 text-sm text-slate-400 hover:text-white"><ArrowLeft className="h-4 w-4" />Volver</button>
     </div>
   );

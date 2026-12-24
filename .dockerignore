@@ -1,5 +1,7 @@
 node_modules
 dist
 .git
-*.swp
+*.db
+*.db-*
 *.log
+.env

@@ -1,9 +1,10 @@
 import { z } from "zod";
 import { createRouter, authedQuery } from "./middleware";
-import { getDb } from "./queries/connection";
+import { getDb, getSqlite } from "./queries/connection";
 import { beerSessions, transactions, products } from "@db/schema";
 import { eq, and, desc } from "drizzle-orm";
 import { customAlphabet } from "nanoid";
+import { normalizeCode, PRINTED_RE } from "./qr";
 
 const nanoid = customAlphabet("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789", 8);
 
@@ -82,7 +83,7 @@ export const sessionsRouter = createRouter({
         .from(beerSessions)
         .where(
           and(
-            eq(beerSessions.id, input.sessionId),
+            eq(beerSessions.id, normalizeCode(input.sessionId)),
             eq(beerSessions.businessId, ctx.user.businessId)
           )
         )
@@ -92,8 +93,8 @@ export const sessionsRouter = createRouter({
         throw new Error("Sesion no encontrada o no pertenece a esta licoreria");
       }
 
-      if (session[0].status !== "active") {
-        throw new Error("Esta sesion no esta activa");
+      if (session[0].status === "cancelled") {
+        throw new Error("Esta billetera esta anulada");
       }
 
       const newTotal = session[0].totalBirras + input.quantity;
@@ -104,12 +105,16 @@ export const sessionsRouter = createRouter({
         .set({
           totalBirras: newTotal,
           remainingBirras: newRemaining,
+          status: "active",
+          closedAt: null,
+          totalPaidUsd: (session[0].totalPaidUsd || 0) + (input.totalPaidUsd || 0),
+          totalPaidBs: (session[0].totalPaidBs || 0) + (input.totalPaidBs || 0),
           updatedAt: new Date(),
         })
-        .where(eq(beerSessions.id, input.sessionId));
+        .where(eq(beerSessions.id, normalizeCode(input.sessionId)));
 
       db.insert(transactions).values({
-        sessionId: input.sessionId,
+        sessionId: normalizeCode(input.sessionId),
         type: "reload",
         quantity: input.quantity,
         operatorId: ctx.user.id,
@@ -119,8 +124,59 @@ export const sessionsRouter = createRouter({
       return {
         success: true,
         newRemaining,
-        sessionId: input.sessionId,
+        sessionId: normalizeCode(input.sessionId),
       };
+    }),
+
+  // Cargar birras a un QR (impreso o existente) desde caja: primera compra o recarga
+  charge: authedQuery
+    .input(
+      z.object({
+        code: z.string().min(1),
+        quantity: z.number().int().min(1).max(500),
+        paymentMethod: z.enum(["cash_bs", "cash_usd", "point_of_sale"]).default("cash_usd"),
+      })
+    )
+    .mutation(async ({ input, ctx }) => {
+      const db = getDb();
+      const code = normalizeCode(input.code);
+      const productList = await db.select().from(products).where(eq(products.businessId, ctx.user.businessId)).limit(1);
+      const unitPrice = productList[0]?.unitPriceUsd ?? 0.8;
+      const rateRow = getSqlite().prepare("SELECT rate_usd_to_bs AS r FROM exchange_rates ORDER BY fetched_at DESC LIMIT 1").get() as { r: number } | undefined;
+      const rate = rateRow?.r ?? 40;
+      const usd = unitPrice * input.quantity;
+      const bs = usd * rate;
+
+      const found = await db.select().from(beerSessions)
+        .where(and(eq(beerSessions.id, code), eq(beerSessions.businessId, ctx.user.businessId))).limit(1);
+
+      if (!found[0]) {
+        if (!PRINTED_RE.test(code)) throw new Error("QR no valido");
+        db.insert(beerSessions).values({
+          id: code, businessId: ctx.user.businessId, cashierId: ctx.user.id,
+          totalBirras: input.quantity, remainingBirras: input.quantity,
+          paymentMethod: input.paymentMethod, totalPaidUsd: usd, totalPaidBs: bs, status: "active",
+        }).run();
+        db.insert(transactions).values({ sessionId: code, type: "purchase", quantity: input.quantity, operatorId: ctx.user.id, deviceType: "cashier" }).run();
+        return { sessionId: code, added: input.quantity, newRemaining: input.quantity, isReload: false, totalUsd: usd, totalBs: bs };
+      }
+
+      const s = found[0];
+      if (s.status === "cancelled") throw new Error("Esta billetera esta anulada");
+      const isReload = s.totalBirras > 0;
+      const newRemaining = s.remainingBirras + input.quantity;
+      db.update(beerSessions).set({
+        totalBirras: s.totalBirras + input.quantity,
+        remainingBirras: newRemaining,
+        totalPaidUsd: (s.totalPaidUsd || 0) + usd,
+        totalPaidBs: (s.totalPaidBs || 0) + bs,
+        paymentMethod: input.paymentMethod,
+        status: "active",
+        closedAt: null,
+        updatedAt: new Date(),
+      }).where(eq(beerSessions.id, code)).run();
+      db.insert(transactions).values({ sessionId: code, type: isReload ? "reload" : "purchase", quantity: input.quantity, operatorId: ctx.user.id, deviceType: "cashier" }).run();
+      return { sessionId: code, added: input.quantity, newRemaining, isReload, totalUsd: usd, totalBs: bs };
     }),
 
   // Despachar birras (desde barra)
@@ -139,7 +195,7 @@ export const sessionsRouter = createRouter({
         .from(beerSessions)
         .where(
           and(
-            eq(beerSessions.id, input.sessionId),
+            eq(beerSessions.id, normalizeCode(input.sessionId)),
             eq(beerSessions.businessId, ctx.user.businessId)
           )
         )
@@ -158,7 +214,7 @@ export const sessionsRouter = createRouter({
       }
 
       const newRemaining = session[0].remainingBirras - input.quantity;
-      const newStatus = newRemaining === 0 ? "closed" : "active";
+      const newStatus = "active"; // en 0 sigue activa para poder recargarla
 
       await db
         .update(beerSessions)
@@ -168,10 +224,10 @@ export const sessionsRouter = createRouter({
           closedAt: newRemaining === 0 ? new Date() : null,
           updatedAt: new Date(),
         })
-        .where(eq(beerSessions.id, input.sessionId));
+        .where(eq(beerSessions.id, normalizeCode(input.sessionId)));
 
       db.insert(transactions).values({
-        sessionId: input.sessionId,
+        sessionId: normalizeCode(input.sessionId),
         type: "dispatch",
         quantity: input.quantity,
         operatorId: ctx.user.id,
@@ -181,7 +237,7 @@ export const sessionsRouter = createRouter({
       return {
         success: true,
         newRemaining,
-        sessionId: input.sessionId,
+        sessionId: normalizeCode(input.sessionId),
         customerName: session[0].customerName,
         totalBirras: session[0].totalBirras,
       };
@@ -197,7 +253,7 @@ export const sessionsRouter = createRouter({
         .from(beerSessions)
         .where(
           and(
-            eq(beerSessions.id, input.id),
+            eq(beerSessions.id, normalizeCode(input.id)),
             eq(beerSessions.businessId, ctx.user.businessId)
           )
         )
@@ -208,7 +264,7 @@ export const sessionsRouter = createRouter({
       const txList = await db
         .select()
         .from(transactions)
-        .where(eq(transactions.sessionId, input.id))
+        .where(eq(transactions.sessionId, normalizeCode(input.id)))
         .orderBy(desc(transactions.createdAt));
 
       return { ...session[0], transactions: txList };
