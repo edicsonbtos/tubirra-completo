@@ -51,7 +51,7 @@ export default function Login() {
 
   return (
     <div
-      className="flex h-screen w-screen items-center justify-center bg-[#0f172a]"
+      className="flex min-h-dvh w-full items-center justify-center bg-[#0f172a] px-4 py-8"
       style={{
         backgroundImage:
           "radial-gradient(circle at 20% 50%, rgba(59,130,246,0.08) 0%, transparent 50%), radial-gradient(circle at 80% 20%, rgba(16,185,129,0.05) 0%, transparent 50%)",
@@ -61,7 +61,7 @@ export default function Login() {
         {/* Login Card */}
         <div
           className={cn(
-            "rounded-2xl bg-white p-10 shadow-2xl transition-all duration-400",
+            "rounded-2xl bg-white p-6 shadow-2xl transition-all duration-400 sm:p-10",
             step === "role" && "opacity-0 scale-95 pointer-events-none hidden"
           )}
         >
@@ -116,27 +116,15 @@ export default function Login() {
               )}
             </button>
           </form>
-
-          {/* Quick login hints */}
-          <div className="mt-4 rounded-lg bg-slate-50 p-3">
-            <p className="mb-1 text-xs font-medium text-slate-500">
-              Credenciales de prueba:
-            </p>
-            <div className="space-y-0.5 text-xs text-slate-400">
-              <p>Admin: admin@tubirra.ve / admin123</p>
-              <p>Cajera: cajera@tubirra.ve / cajera123</p>
-              <p>Barra: barra@tubirra.ve / barra123</p>
-            </div>
-          </div>
         </div>
 
         {/* Role Selector (shown after login) */}
         {step === "role" && loginData && (
-          <div className="rounded-2xl bg-white p-8 shadow-2xl">
+          <div className="rounded-2xl bg-white p-6 shadow-2xl sm:p-8">
             <h2 className="mb-6 text-center text-xl font-bold text-[#0f172a]">
               Selecciona tu modo
             </h2>
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <button
                 onClick={() => handleRoleSelect("cashier")}
                 className="flex flex-col items-center gap-2 rounded-xl border-2 border-slate-100 p-4 transition-all hover:border-blue-500 hover:bg-blue-50"

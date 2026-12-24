@@ -1,9 +1,9 @@
-
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { Html5Qrcode } from "html5-qrcode";
 import { trpc } from "@/providers/trpc";
 import { normalizeCode } from "@/lib/qr";
+import { cameraErrorMessage, startQrCamera, stopQrCamera } from "@/lib/qr-scanner";
 import { ArrowLeft, ScanLine } from "lucide-react";
 
 type Wallet = { sessionId: string; remainingBirras: number; totalBirras: number; isNew?: boolean };
@@ -11,7 +11,7 @@ type Wallet = { sessionId: string; remainingBirras: number; totalBirras: number;
 export function ChargeQR() {
   const navigate = useNavigate();
   const utils = trpc.useUtils();
-  const [scanning, setScanning] = useState(false);
+  const [scanning, setScanning] = useState(true);
   const [manual, setManual] = useState("");
   const [wallet, setWallet] = useState<Wallet | null>(null);
   const [qty, setQty] = useState(1);
@@ -41,26 +41,24 @@ export function ChargeQR() {
   };
 
   useEffect(() => {
-    if (!scanning || !qrRef.current) return;
+    if (!scanning || !qrRef.current?.id) return;
     const scanner = new Html5Qrcode(qrRef.current.id);
     let stopped = false;
-    scanner
-      .start(
-        { facingMode: "environment" },
-        { fps: 10, qrbox: { width: 250, height: 250 } },
-        async (text) => {
-          if (stopped) return;
-          stopped = true;
-          await scanner.stop().catch(() => {});
-          setScanning(false);
-          lookup(text);
-        },
-        () => {}
-      )
-      .catch(() => setMsg({ ok: false, text: "No se pudo abrir la cámara. Escribe el código a mano." }));
+    const started = startQrCamera(scanner, async (text) => {
+      if (stopped) return;
+      stopped = true;
+      await stopQrCamera(scanner);
+      setScanning(false);
+      lookup(text);
+    }).catch((err) => {
+      if (!stopped) {
+        setScanning(false);
+        setMsg({ ok: false, text: cameraErrorMessage(err) });
+      }
+    });
     return () => {
       stopped = true;
-      scanner.stop().catch(() => {});
+      void started.finally(() => stopQrCamera(scanner));
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scanning]);
@@ -78,38 +76,38 @@ export function ChargeQR() {
   };
 
   return (
-    <div className="mx-auto max-w-xl">
+    <div className="mx-auto w-full max-w-xl">
       <button onClick={() => navigate("/cashier")} className="mb-4 flex items-center gap-2 text-sm text-slate-500 hover:text-slate-900">
         <ArrowLeft className="h-4 w-4" /> Volver a caja
       </button>
-      <h1 className="mb-6 text-2xl font-bold text-slate-900">Cargar cervezas a un QR</h1>
+      <h1 className="mb-4 text-xl font-bold text-slate-900 sm:mb-6 sm:text-2xl">Venta: cargar cervezas a un QR</h1>
 
       {msg && (
         <div className={"mb-4 rounded-xl p-4 text-sm font-medium " + (msg.ok ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700")}>{msg.text}</div>
       )}
 
       {!wallet && (
-        <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
           {scanning ? (
             <>
-              <div id="cashier-qr-reader" ref={qrRef} className="w-full overflow-hidden rounded-xl" />
+              <div id="cashier-qr-reader" ref={qrRef} className="w-full overflow-hidden rounded-xl bg-black" />
               <button onClick={() => setScanning(false)} className="mt-4 w-full rounded-lg bg-slate-200 px-4 py-3 font-medium">Cancelar</button>
             </>
           ) : (
-            <button onClick={() => { setMsg(null); setScanning(true); }} className="flex w-full items-center justify-center gap-3 rounded-2xl bg-blue-600 px-6 py-6 text-xl font-bold text-white hover:bg-blue-700">
-              <ScanLine className="h-7 w-7" /> ESCANEAR QR DEL CLIENTE
+            <button onClick={() => { setMsg(null); setScanning(true); }} className="flex w-full items-center justify-center gap-3 rounded-2xl bg-blue-600 px-4 py-5 text-lg font-bold text-white hover:bg-blue-700 sm:px-6 sm:py-6 sm:text-xl">
+              <ScanLine className="h-7 w-7 shrink-0" /> ESCANEAR QR DEL CLIENTE
             </button>
           )}
-          <form className="mt-6 flex gap-2" onSubmit={(e) => { e.preventDefault(); lookup(manual); }}>
-            <input value={manual} onChange={(e) => setManual(e.target.value)} placeholder="O escribe el código, ej. BIR-0001"
-              className="flex-1 rounded-lg border border-slate-300 px-4 py-3 font-mono uppercase" />
+          <form className="mt-6 flex flex-col gap-2 sm:flex-row" onSubmit={(e) => { e.preventDefault(); lookup(manual); }}>
+            <input value={manual} onChange={(e) => setManual(e.target.value)} placeholder="Código, ej. BIR-0001"
+              className="min-w-0 flex-1 rounded-lg border border-slate-300 px-4 py-3 font-mono uppercase" />
             <button type="submit" className="rounded-lg bg-slate-800 px-5 py-3 font-semibold text-white">Buscar</button>
           </form>
         </div>
       )}
 
       {wallet && (
-        <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
           <p className="text-sm text-slate-500">Billetera</p>
           <p className="font-mono text-2xl font-bold text-slate-900">{wallet.sessionId}</p>
           <p className="mt-1 text-slate-600">
@@ -125,7 +123,7 @@ export function ChargeQR() {
           </div>
 
           <p className="mt-6 mb-2 text-sm font-medium text-slate-600">Pago</p>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             {([["cash_usd", "Efectivo $"], ["cash_bs", "Efectivo Bs"], ["point_of_sale", "Punto"]] as const).map(([id, label]) => (
               <button key={id} onClick={() => setMethod(id)} className={"rounded-lg px-4 py-2 text-sm font-semibold " + (method === id ? "bg-slate-800 text-white" : "bg-slate-100 text-slate-700")}>{label}</button>
             ))}
@@ -133,7 +131,7 @@ export function ChargeQR() {
 
           <p className="mt-6 text-lg">Total a cobrar: <b>{"$" + (qty * unitPrice).toFixed(2)}</b></p>
 
-          <div className="mt-6 flex gap-3">
+          <div className="mt-6 flex flex-col gap-3 sm:flex-row">
             <button onClick={doCharge} disabled={charge.isPending} className="flex-1 rounded-xl bg-emerald-600 px-6 py-4 text-lg font-bold text-white hover:bg-emerald-700 disabled:opacity-50">
               {charge.isPending ? "Cargando..." : "COBRAR Y CARGAR " + qty}
             </button>

@@ -12,11 +12,11 @@ export function CuentasCards() {
   return (
     <div className="mb-8">
       <h2 className="mb-3 text-lg font-semibold text-slate-800">Cuentas</h2>
-      <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-4">
         {items.map((it) => (
-          <div key={it.label} className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+          <div key={it.label} className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:p-5">
             <p className="mb-1 text-xs font-medium text-slate-500">{it.label}</p>
-            <p className={"text-3xl font-bold tabular-nums " + it.color}>{it.value}</p>
+            <p className={"text-2xl font-bold tabular-nums sm:text-3xl " + it.color}>{it.value}</p>
             {it.sub && <p className="text-sm text-slate-500">{it.sub}</p>}
           </div>
         ))}

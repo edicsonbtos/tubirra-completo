@@ -158,9 +158,9 @@ export function AdminDashboard() {
 
   return (
     <div className="mx-auto max-w-6xl">
-      <div className="mb-6 flex flex-wrap gap-3">
-        <QrPdfButton />
-        <button onClick={() => navigate("/cashier/charge")} className="rounded-xl bg-emerald-600 px-5 py-3 text-sm font-bold text-white shadow hover:bg-emerald-700">Cargar QR en caja</button>
+      <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+        <QrPdfButton className="w-full justify-center sm:w-auto" />
+        <button onClick={() => navigate("/cashier/charge")} className="w-full rounded-xl bg-emerald-600 px-5 py-3 text-sm font-bold text-white shadow hover:bg-emerald-700 sm:w-auto">Cargar QR en caja</button>
       </div>
       <CuentasCards />
       <Tabs
@@ -168,19 +168,19 @@ export function AdminDashboard() {
         onValueChange={(v) => navigate(tabRoutes[v])}
         className="w-full"
       >
-        <TabsList className="mb-6 grid w-full grid-cols-6">
-          <TabsTrigger value="dashboard">Dashboard</TabsTrigger>
-          <TabsTrigger value="prices">Precios</TabsTrigger>
-          <TabsTrigger value="sessions">Sesiones</TabsTrigger>
-          <TabsTrigger value="testqr">QR Prueba</TabsTrigger>
-          <TabsTrigger value="users">Usuarios</TabsTrigger>
-          <TabsTrigger value="reports">Reportes</TabsTrigger>
+        <TabsList className="mb-6 grid h-auto w-full grid-cols-3 gap-1 md:grid-cols-6">
+          <TabsTrigger value="dashboard" className="px-1 text-xs sm:text-sm">Dashboard</TabsTrigger>
+          <TabsTrigger value="prices" className="px-1 text-xs sm:text-sm">Precios</TabsTrigger>
+          <TabsTrigger value="sessions" className="px-1 text-xs sm:text-sm">Sesiones</TabsTrigger>
+          <TabsTrigger value="testqr" className="px-1 text-xs sm:text-sm">QR Prueba</TabsTrigger>
+          <TabsTrigger value="users" className="px-1 text-xs sm:text-sm">Usuarios</TabsTrigger>
+          <TabsTrigger value="reports" className="px-1 text-xs sm:text-sm">Reportes</TabsTrigger>
         </TabsList>
 
         {/* DASHBOARD TAB */}
         <TabsContent value="dashboard" className="space-y-6">
           {/* KPIs */}
-          <div className="grid grid-cols-4 gap-4">
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
             <KpiCard
               label="Birras Vendidas Hoy"
               value={adminData?.birrasHoy || 0}
@@ -296,9 +296,9 @@ export function AdminDashboard() {
 
         {/* PRICES TAB */}
         <TabsContent value="prices" className="space-y-4">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <h2 className="text-xl font-bold">Precios</h2>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <span className="text-sm text-slate-500">
                 BCV: Bs. {exchangeData?.rate || "40.00"}/USD
               </span>
@@ -308,7 +308,7 @@ export function AdminDashboard() {
                 placeholder="Tasa manual"
                 value={manualRate}
                 onChange={(e) => setManualRate(e.target.value)}
-                className="w-32 h-8 text-sm"
+                className="h-8 w-28 text-sm sm:w-32"
               />
               <Button
                 size="sm"
@@ -433,7 +433,7 @@ export function AdminDashboard() {
           <h2 className="text-xl font-bold">Generador de QR de Prueba</h2>
           <Card>
             <CardContent className="space-y-4 pt-6">
-              <div className="flex items-end gap-4">
+              <div className="flex flex-col items-stretch gap-4 sm:flex-row sm:items-end">
                 <div className="flex-1">
                   <label className="mb-1 block text-sm font-medium">Cantidad de birras</label>
                   <Input
@@ -447,6 +447,7 @@ export function AdminDashboard() {
                 <Button
                   onClick={() => createTestSession.mutate({ quantity: testQty })}
                   disabled={createTestSession.isPending}
+                  className="w-full sm:w-auto"
                 >
                   {createTestSession.isPending ? (
                     <Loader2 className="h-4 w-4 animate-spin" />
@@ -461,9 +462,9 @@ export function AdminDashboard() {
                 <div key={testSessionId} className="flex flex-col items-center gap-3 rounded-xl bg-slate-50 p-6">
                   <p className="font-mono text-sm font-semibold">{testSessionId}</p>
                   {qrUrl ? (
-                    <img src={qrUrl} alt="QR" className="h-[280px] w-[280px] rounded-lg" />
+                    <img src={qrUrl} alt="QR" className="h-auto w-full max-w-[280px] rounded-lg" />
                   ) : (
-                    <div className="flex h-[280px] w-[280px] items-center justify-center">
+                    <div className="flex aspect-square w-full max-w-[280px] items-center justify-center">
                       <Loader2 className="h-8 w-8 animate-spin text-slate-400" />
                     </div>
                   )}
@@ -482,7 +483,7 @@ export function AdminDashboard() {
           <Card>
             <CardContent className="space-y-4 pt-6">
               {/* Create user form */}
-              <div className="grid grid-cols-5 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
                 <Input
                   placeholder="Nombre"
                   value={newUser.name}
@@ -558,7 +559,7 @@ export function AdminDashboard() {
                         </Badge>
                       </TableCell>
                       <TableCell>
-                        <div className="flex gap-2">
+                        <div className="flex flex-wrap gap-2">
                           <Button
                             size="sm"
                             variant="outline"
@@ -652,7 +653,7 @@ function KpiCard({
           <span className="text-xs font-medium text-slate-500">{label}</span>
           <Icon className={`h-4 w-4 ${color}`} />
         </div>
-        <p className={`mt-1 text-2xl font-bold tabular-nums ${color}`}>{value}</p>
+        <p className={`mt-1 text-xl font-bold tabular-nums sm:text-2xl ${color}`}>{value}</p>
       </CardContent>
     </Card>
   );
@@ -677,7 +678,7 @@ function ProductRow({
           step="0.01"
           value={usd}
           onChange={(e) => setUsd(e.target.value)}
-          className="w-32"
+          className="w-24 sm:w-32"
         />
       </TableCell>
       <TableCell>
@@ -686,7 +687,7 @@ function ProductRow({
           step="0.01"
           value={bs}
           onChange={(e) => setBs(e.target.value)}
-          className="w-32"
+          className="w-24 sm:w-32"
         />
       </TableCell>
       <TableCell>

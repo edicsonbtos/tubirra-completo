@@ -1,15 +1,14 @@
 import { useNavigate } from "react-router";
 import { trpc } from "@/providers/trpc";
 import {
-  PlusCircle,
   TrendingUp,
   TrendingDown,
   DollarSign,
   Banknote,
   RefreshCw,
+  ScanLine,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { ScanLine } from "lucide-react";
 import { QrPdfButton } from "@/components/QrPdfButton";
 import { CuentasCards } from "@/components/CuentasCards";
 
@@ -94,7 +93,7 @@ export function CashierDashboard() {
   return (
     <div className="mx-auto max-w-5xl">
       {/* Header */}
-      <div className="mb-6 flex items-center justify-between">
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold text-slate-900">Caja</h1>
         <div className="flex items-center gap-2 rounded-lg bg-white px-3 py-2 shadow-sm">
           <RefreshCw className="h-4 w-4 text-slate-400" />
@@ -105,19 +104,19 @@ export function CashierDashboard() {
       </div>
 
       {/* KPIs */}
-      <div className="mb-8 grid grid-cols-4 gap-4">
+      <div className="mb-8 grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
         {kpis.map((kpi, i) => (
           <div
             key={i}
-            className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
+            className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:p-5"
           >
-            <div className="mb-1 flex items-center justify-between">
+            <div className="mb-1 flex items-center justify-between gap-2">
               <span className="text-xs font-medium text-slate-500">
                 {kpi.label}
               </span>
-              <kpi.icon className={`h-4 w-4 ${kpi.color}`} strokeWidth={2} />
+              <kpi.icon className={`h-4 w-4 shrink-0 ${kpi.color}`} strokeWidth={2} />
             </div>
-            <p className={`text-3xl font-bold tabular-nums ${kpi.color}`}>
+            <p className={`text-2xl font-bold tabular-nums sm:text-3xl ${kpi.color}`}>
               <AnimatedNumber
                 value={kpi.value}
                 prefix={kpi.prefix}
@@ -130,16 +129,16 @@ export function CashierDashboard() {
 
       <CuentasCards />
 
-      {/* Nueva Venta Button */}
+      {/* Venta: escanear la tarjeta impresa y cargar cervezas */}
       <div className="mb-8 flex justify-center">
         <button
-          onClick={() => navigate("/cashier/new-sale")}
-          className="group flex items-center gap-3 rounded-2xl bg-blue-600 px-12 py-6 text-xl font-bold text-white shadow-lg shadow-blue-500/30 transition-all hover:scale-[1.02] hover:bg-blue-700 active:scale-95"
+          onClick={() => navigate("/cashier/charge")}
+          className="group flex w-full max-w-md items-center justify-center gap-3 rounded-2xl bg-blue-600 px-6 py-5 text-lg font-bold text-white shadow-lg shadow-blue-500/30 transition-all hover:scale-[1.02] hover:bg-blue-700 active:scale-95 sm:w-auto sm:px-12 sm:py-6 sm:text-xl"
           style={{
             animation: "pulse-shadow 3s ease-in-out infinite",
           }}
         >
-          <PlusCircle className="h-7 w-7" />
+          <ScanLine className="h-7 w-7" />
           NUEVA VENTA
         </button>
       </div>
@@ -147,12 +146,12 @@ export function CashierDashboard() {
       <div className="mb-8 flex flex-wrap justify-center gap-4">
         <button
           onClick={() => navigate("/cashier/charge")}
-          className="flex items-center gap-3 rounded-2xl bg-emerald-600 px-8 py-5 text-lg font-bold text-white shadow-lg hover:bg-emerald-700"
+          className="flex w-full items-center justify-center gap-3 rounded-2xl bg-emerald-600 px-5 py-4 text-base font-bold text-white shadow-lg hover:bg-emerald-700 sm:w-auto sm:px-8 sm:py-5 sm:text-lg"
         >
-          <ScanLine className="h-6 w-6" />
+          <ScanLine className="h-6 w-6 shrink-0" />
           CARGAR QR (escanear tarjeta)
         </button>
-        <QrPdfButton className="px-6 py-5 text-base" />
+        <QrPdfButton className="w-full justify-center px-5 py-4 text-sm sm:w-auto sm:px-6 sm:py-5 sm:text-base" />
       </div>
 
       {/* Recent Transactions */}

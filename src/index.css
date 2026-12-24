@@ -69,7 +69,29 @@
   * {
     @apply border-border;
   }
+  html,
+  body,
+  #root {
+    min-height: 100%;
+    max-width: 100%;
+    overflow-x: hidden;
+  }
   body {
     @apply bg-background text-foreground;
   }
+}
+
+#cashier-qr-reader,
+#bar-qr-reader {
+  width: 100%;
+  min-height: min(72vw, 360px);
+  background: #000;
+}
+
+#cashier-qr-reader video,
+#bar-qr-reader video {
+  width: 100% !important;
+  max-width: 100%;
+  height: auto !important;
+  object-fit: cover;
 }
