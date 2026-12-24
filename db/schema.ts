@@ -108,6 +108,10 @@ export const transactions = sqliteTable(
     quantity: integer("quantity").notNull(),
     operatorId: integer("operator_id", { mode: "number" }).notNull(),
     deviceType: text("device_type", { enum: ["cashier", "bar"] }).notNull(),
+    unitPriceUsd: real("unit_price_usd").notNull().default(0),
+    unitPriceBs: real("unit_price_bs").notNull().default(0),
+    amountUsd: real("amount_usd").notNull().default(0),
+    amountBs: real("amount_bs").notNull().default(0),
     createdAt: integer("created_at", { mode: "timestamp" }).$defaultFn(() => new Date()).notNull(),
   },
   (table) => [

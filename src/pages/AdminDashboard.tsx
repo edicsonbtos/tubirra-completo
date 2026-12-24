@@ -93,11 +93,13 @@ export function AdminDashboard() {
     onError: (err) => toast.error(err.message),
   });
 
-  const updateProduct = trpc.products.update.useMutation({
-    onSuccess: () => {
-      toast.success("Precio actualizado");
+  const setBeerPrice = trpc.products.setBeerPrice.useMutation({
+    onSuccess: (data) => {
+      toast.success("Precio actualizado: " + data.unitPriceBs + " Bs");
       refetchProducts();
+      setPriceInput(String(data.unitPriceBs));
     },
+    onError: (err) => toast.error(err.message),
   });
 
   const createTestSession = trpc.sessions.createTest.useMutation({
@@ -127,6 +129,7 @@ export function AdminDashboard() {
   const [testSessionId, setTestSessionId] = useState<string | null>(null);
   const [qrUrl, setQrUrl] = useState("");
   const [manualRate, setManualRate] = useState("");
+  const [priceInput, setPriceInput] = useState("");
   const [newUser, setNewUser] = useState({
     name: "",
     email: "",
@@ -152,6 +155,17 @@ export function AdminDashboard() {
     return () => { active = false; };
   }, [testSessionId]);
 
+  useEffect(() => {
+    const current = products?.[0]?.unitPriceBs;
+    if (current != null && priceInput === "") setPriceInput(String(current));
+  }, [products, priceInput]);
+
+  const saveBeerPrice = () => {
+    const n = parseFloat(priceInput.replace(",", "."));
+    if (!n || n <= 0) return toast.error("Precio inválido");
+    setBeerPrice.mutate({ unitPriceBs: n });
+  };
+
   const birrasEnManos =
     (adminData?.totalBirrasVendidas || 0) -
     (adminData?.totalBirrasDespachadas || 0);
@@ -163,6 +177,40 @@ export function AdminDashboard() {
         <button onClick={() => navigate("/cashier/charge")} className="w-full rounded-xl bg-emerald-600 px-5 py-3 text-sm font-bold text-white shadow hover:bg-emerald-700 sm:w-auto">Cargar QR en caja</button>
       </div>
       <CuentasCards />
+      <Card className="mb-6">
+        <CardHeader>
+          <CardTitle>Precio de la cerveza</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <p className="text-sm text-slate-500">
+            Precio vigente: <b>{products?.[0]?.unitPriceBs ?? 900} Bs</b>. El cambio solo aplica a las ventas nuevas.
+          </p>
+          <p className="text-sm text-slate-500">
+            Tasa BCV: Bs. {exchangeData?.rate || "—"}/USD
+            {exchangeData?.source ? ` (${exchangeData.source})` : ""}
+          </p>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <Input
+              type="number"
+              inputMode="decimal"
+              min={1}
+              step="1"
+              value={priceInput}
+              onChange={(e) => setPriceInput(e.target.value)}
+              className="h-12 text-lg"
+              aria-label="Precio de la cerveza en bolivares"
+            />
+            <Button
+              className="h-12 sm:w-40"
+              onClick={saveBeerPrice}
+              disabled={setBeerPrice.isPending}
+            >
+              {setBeerPrice.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+              Guardar precio
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
       <Tabs
         value={activeTab}
         onValueChange={(v) => navigate(tabRoutes[v])}
@@ -296,82 +344,45 @@ export function AdminDashboard() {
 
         {/* PRICES TAB */}
         <TabsContent value="prices" className="space-y-4">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <h2 className="text-xl font-bold">Precios</h2>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-sm text-slate-500">
-                BCV: Bs. {exchangeData?.rate || "40.00"}/USD
-              </span>
-              <Input
-                type="number"
-                step="0.01"
-                placeholder="Tasa manual"
-                value={manualRate}
-                onChange={(e) => setManualRate(e.target.value)}
-                className="h-8 w-28 text-sm sm:w-32"
-              />
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => {
-                  const r = parseFloat(manualRate);
-                  if (!r || r <= 0) return toast.error("Tasa inválida");
-                  updateExchange.mutate({ rate: r });
-                }}
-                disabled={updateExchange.isPending}
-              >
-                {updateExchange.isPending ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <Save className="h-4 w-4" />
-                )}
-                Guardar
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => syncExchange.mutate()}
-                disabled={syncExchange.isPending}
-              >
-                {syncExchange.isPending ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <RefreshCw className="h-4 w-4" />
-                )}
-                Sincronizar BCV
-              </Button>
-            </div>
-          </div>
+          <h2 className="text-xl font-bold">Precios</h2>
           <Card>
-            <CardContent className="pt-6">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Nombre</TableHead>
-                    <TableHead>Precio USD</TableHead>
-                    <TableHead>Precio Bs</TableHead>
-                    <TableHead>Acción</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {(products || []).map((p: any) => (
-                    <ProductRow
-                      key={p.id}
-                      product={p}
-                      onUpdate={(data) =>
-                        updateProduct.mutate({ id: p.id, ...data })
-                      }
-                    />
-                  ))}
-                  {(!products || products.length === 0) && (
-                    <TableRow>
-                      <TableCell colSpan={4} className="text-center text-slate-400">
-                        Sin productos
-                      </TableCell>
-                    </TableRow>
-                  )}
-                </TableBody>
-              </Table>
+            <CardContent className="space-y-3 pt-6">
+              <p className="text-sm text-slate-500">
+                Tasa BCV: Bs. {exchangeData?.rate || "—"}/USD
+                {exchangeData?.source ? ` (${exchangeData.source})` : ""}
+              </p>
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <Input
+                  type="number"
+                  step="0.01"
+                  placeholder="Tasa manual"
+                  value={manualRate}
+                  onChange={(e) => setManualRate(e.target.value)}
+                  className="h-12"
+                />
+                <Button
+                  variant="outline"
+                  className="h-12"
+                  onClick={() => {
+                    const r = parseFloat(manualRate);
+                    if (!r || r <= 0) return toast.error("Tasa inválida");
+                    updateExchange.mutate({ rate: r });
+                  }}
+                  disabled={updateExchange.isPending}
+                >
+                  {updateExchange.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+                  Guardar tasa
+                </Button>
+                <Button
+                  variant="outline"
+                  className="h-12"
+                  onClick={() => syncExchange.mutate()}
+                  disabled={syncExchange.isPending}
+                >
+                  {syncExchange.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
+                  Sincronizar BCV
+                </Button>
+              </div>
             </CardContent>
           </Card>
         </TabsContent>
@@ -659,42 +670,3 @@ function KpiCard({
   );
 }
 
-function ProductRow({
-  product,
-  onUpdate,
-}: {
-  product: any;
-  onUpdate: (data: { unitPriceUsd?: string; unitPriceBs?: string }) => void;
-}) {
-  const [usd, setUsd] = useState(product.unitPriceUsd);
-  const [bs, setBs] = useState(product.unitPriceBs);
-
-  return (
-    <TableRow>
-      <TableCell className="font-medium">{product.name}</TableCell>
-      <TableCell>
-        <Input
-          type="number"
-          step="0.01"
-          value={usd}
-          onChange={(e) => setUsd(e.target.value)}
-          className="w-24 sm:w-32"
-        />
-      </TableCell>
-      <TableCell>
-        <Input
-          type="number"
-          step="0.01"
-          value={bs}
-          onChange={(e) => setBs(e.target.value)}
-          className="w-24 sm:w-32"
-        />
-      </TableCell>
-      <TableCell>
-        <Button size="sm" variant="outline" onClick={() => onUpdate({ unitPriceUsd: usd, unitPriceBs: bs })}>
-          <Save className="h-4 w-4" />
-        </Button>
-      </TableCell>
-    </TableRow>
-  );
-}

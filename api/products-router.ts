@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { createRouter, authedQuery } from "./middleware";
+import { createRouter, authedQuery, adminQuery } from "./middleware";
 import { getDb } from "./queries/connection";
 import { products } from "@db/schema";
 import { eq } from "drizzle-orm";
@@ -25,13 +25,13 @@ export const productsRouter = createRouter({
       return result[0] || null;
     }),
 
-  update: authedQuery
+  update: adminQuery
     .input(
       z.object({
         id: z.number(),
         name: z.string().optional(),
-        unitPriceUsd: z.coerce.number().optional(),
-        unitPriceBs: z.coerce.number().optional(),
+        unitPriceUsd: z.coerce.number().positive().optional(),
+        unitPriceBs: z.coerce.number().positive().optional(),
         isActive: z.number().optional(),
       })
     )
@@ -43,5 +43,22 @@ export const productsRouter = createRouter({
         .set(data)
         .where(eq(products.id, id));
       return { success: true };
+    }),
+
+  setBeerPrice: adminQuery
+    .input(z.object({ unitPriceBs: z.coerce.number().positive().max(1_000_000) }))
+    .mutation(async ({ input, ctx }) => {
+      const db = getDb();
+      const current = await db
+        .select()
+        .from(products)
+        .where(eq(products.businessId, ctx.user.businessId))
+        .limit(1);
+      if (!current[0]) throw new Error("No hay producto configurado");
+      await db
+        .update(products)
+        .set({ unitPriceBs: input.unitPriceBs })
+        .where(eq(products.id, current[0].id));
+      return { success: true, unitPriceBs: input.unitPriceBs };
     }),
 });

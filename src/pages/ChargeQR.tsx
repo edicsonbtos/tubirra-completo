@@ -18,7 +18,7 @@ export function ChargeQR() {
   const [method, setMethod] = useState<"cash_usd" | "cash_bs" | "point_of_sale">("cash_bs");
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const qrRef = useRef<HTMLDivElement>(null);
-  const { data: products } = trpc.products.list.useQuery();
+  const { data: products } = trpc.products.list.useQuery(undefined, { refetchOnMount: "always" });
   const unitPriceBs = products?.[0]?.unitPriceBs ?? 900;
   const charge = trpc.sessions.charge.useMutation();
 

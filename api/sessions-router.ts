@@ -36,7 +36,9 @@ export const sessionsRouter = createRouter({
       }
 
       const unitPrice = productList[0].unitPriceUsd;
+      const unitPriceBs = productList[0].unitPriceBs;
       const totalUsd = unitPrice * input.quantity;
+      const totalBs = unitPriceBs * input.quantity;
 
       // Create session
       db.insert(beerSessions).values({
@@ -48,7 +50,7 @@ export const sessionsRouter = createRouter({
         remainingBirras: input.quantity,
         paymentMethod: input.paymentMethod,
         totalPaidUsd: totalUsd,
-        totalPaidBs: input.totalPaidBs,
+        totalPaidBs: totalBs,
         status: "active",
       }).run();
 
@@ -59,6 +61,10 @@ export const sessionsRouter = createRouter({
         quantity: input.quantity,
         operatorId: ctx.user.id,
         deviceType: "cashier",
+        unitPriceUsd: unitPrice,
+        unitPriceBs,
+        amountUsd: totalUsd,
+        amountBs: totalBs,
       }).run();
 
       return { sessionId, totalUsd, unitPrice };
@@ -97,6 +103,12 @@ export const sessionsRouter = createRouter({
         throw new Error("Esta billetera esta anulada");
       }
 
+      const productList = await db.select().from(products).where(eq(products.businessId, ctx.user.businessId)).limit(1);
+      const unitPriceUsd = productList[0]?.unitPriceUsd ?? 0.8;
+      const unitPriceBs = productList[0]?.unitPriceBs ?? 900;
+      const addUsd = unitPriceUsd * input.quantity;
+      const addBs = unitPriceBs * input.quantity;
+
       const newTotal = session[0].totalBirras + input.quantity;
       const newRemaining = session[0].remainingBirras + input.quantity;
 
@@ -107,8 +119,8 @@ export const sessionsRouter = createRouter({
           remainingBirras: newRemaining,
           status: "active",
           closedAt: null,
-          totalPaidUsd: (session[0].totalPaidUsd || 0) + (input.totalPaidUsd || 0),
-          totalPaidBs: (session[0].totalPaidBs || 0) + (input.totalPaidBs || 0),
+          totalPaidUsd: (session[0].totalPaidUsd || 0) + addUsd,
+          totalPaidBs: (session[0].totalPaidBs || 0) + addBs,
           updatedAt: new Date(),
         })
         .where(eq(beerSessions.id, normalizeCode(input.sessionId)));
@@ -119,6 +131,10 @@ export const sessionsRouter = createRouter({
         quantity: input.quantity,
         operatorId: ctx.user.id,
         deviceType: "cashier",
+        unitPriceUsd,
+        unitPriceBs,
+        amountUsd: addUsd,
+        amountBs: addBs,
       }).run();
 
       return {
@@ -156,7 +172,7 @@ export const sessionsRouter = createRouter({
           totalBirras: input.quantity, remainingBirras: input.quantity,
           paymentMethod: input.paymentMethod, totalPaidUsd: usd, totalPaidBs: bs, status: "active",
         }).run();
-        db.insert(transactions).values({ sessionId: code, type: "purchase", quantity: input.quantity, operatorId: ctx.user.id, deviceType: "cashier" }).run();
+        db.insert(transactions).values({ sessionId: code, type: "purchase", quantity: input.quantity, operatorId: ctx.user.id, deviceType: "cashier", unitPriceUsd, unitPriceBs, amountUsd: usd, amountBs: bs }).run();
         return { sessionId: code, added: input.quantity, newRemaining: input.quantity, isReload: false, totalUsd: usd, totalBs: bs };
       }
 
@@ -174,7 +190,7 @@ export const sessionsRouter = createRouter({
         closedAt: null,
         updatedAt: new Date(),
       }).where(eq(beerSessions.id, code)).run();
-      db.insert(transactions).values({ sessionId: code, type: isReload ? "reload" : "purchase", quantity: input.quantity, operatorId: ctx.user.id, deviceType: "cashier" }).run();
+      db.insert(transactions).values({ sessionId: code, type: isReload ? "reload" : "purchase", quantity: input.quantity, operatorId: ctx.user.id, deviceType: "cashier", unitPriceUsd, unitPriceBs, amountUsd: usd, amountBs: bs }).run();
       return { sessionId: code, added: input.quantity, newRemaining, isReload, totalUsd: usd, totalBs: bs };
     }),
 

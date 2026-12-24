@@ -236,7 +236,7 @@ export function Layout() {
         <Outlet />
       </main>
 
-      <Toaster position="top-right" />
+      <Toaster position="bottom-center" />
     </div>
   );
 }
