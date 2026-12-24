@@ -5,6 +5,7 @@ import path from "path";
 import bcrypt from "bcryptjs";
 import { env } from "../lib/env";
 import { startBcvSync } from "../lib/bcv";
+import { maybeResetDashboardOnce } from "../lib/dashboard-reset";
 import * as schema from "@db/schema";
 import * as relations from "@db/relations";
 
@@ -32,6 +33,7 @@ export function getDb() {
     sqlite.pragma("journal_mode = WAL");
     instance = drizzle(sqlite, { schema: fullSchema });
     initSchema(sqlite);
+    maybeResetDashboardOnce(sqlite);
     startBcvSync();
   }
   return instance;
