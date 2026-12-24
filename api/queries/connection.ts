@@ -4,6 +4,7 @@ import fs from "fs";
 import path from "path";
 import bcrypt from "bcryptjs";
 import { env } from "../lib/env";
+import { startBcvSync } from "../lib/bcv";
 import * as schema from "@db/schema";
 import * as relations from "@db/relations";
 
@@ -31,6 +32,7 @@ export function getDb() {
     sqlite.pragma("journal_mode = WAL");
     instance = drizzle(sqlite, { schema: fullSchema });
     initSchema(sqlite);
+    startBcvSync();
   }
   return instance;
 }
@@ -64,14 +66,15 @@ function initSchema(db: Database.Database) {
     CREATE TABLE IF NOT EXISTS transactions (
       id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT NOT NULL, type TEXT NOT NULL,
       quantity INTEGER NOT NULL, operator_id INTEGER NOT NULL, device_type TEXT NOT NULL,
+      unit_price_usd REAL NOT NULL DEFAULT 0, unit_price_bs REAL NOT NULL DEFAULT 0,
+      amount_usd REAL NOT NULL DEFAULT 0, amount_bs REAL NOT NULL DEFAULT 0,
       created_at INTEGER NOT NULL DEFAULT (unixepoch()));
     CREATE INDEX IF NOT EXISTS idx_transactions_session ON transactions(session_id);
     CREATE INDEX IF NOT EXISTS idx_transactions_type ON transactions(type);
     CREATE INDEX IF NOT EXISTS idx_transactions_created ON transactions(created_at);
   `);
 
-  // Precio vigente: 900 Bs por cerveza. Actualiza solo el precio viejo del seed (32 Bs).
-  db.prepare("UPDATE products SET unit_price_bs = 900 WHERE unit_price_bs = 32 OR unit_price_bs = 32.0").run();
+  ensureTransactionAmountColumns(db);
 
   const n = (db.prepare("SELECT COUNT(*) AS n FROM users").get() as { n: number }).n;
   if (n > 0) return;
@@ -103,4 +106,35 @@ function initSchema(db: Database.Database) {
     console.log("[init] Contrasenas generadas (define las variables para fijarlas):",
       `admin@tubirra.ve=${pw.admin} cajera@tubirra.ve=${pw.cashier} barra@tubirra.ve=${pw.bar}`);
   }
+}
+
+function columnNames(db: Database.Database, table: string): Set<string> {
+  const rows = db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[];
+  return new Set(rows.map((r) => r.name));
+}
+
+function ensureTransactionAmountColumns(db: Database.Database) {
+  const cols = columnNames(db, "transactions");
+  const add = (name: string) => {
+    if (!cols.has(name)) db.exec(`ALTER TABLE transactions ADD COLUMN ${name} REAL NOT NULL DEFAULT 0`);
+  };
+  add("unit_price_usd");
+  add("unit_price_bs");
+  add("amount_usd");
+  add("amount_bs");
+
+  // Ventas viejas sin monto: congelar el precio que habia en productos al migrar.
+  // Asi un cambio posterior de precio no recalcula esas ventas.
+  const price = db.prepare("SELECT unit_price_usd AS usd, unit_price_bs AS bs FROM products LIMIT 1").get() as
+    | { usd: number; bs: number }
+    | undefined;
+  if (!price) return;
+  db.prepare(`
+    UPDATE transactions
+    SET unit_price_usd = ?, unit_price_bs = ?,
+        amount_usd = quantity * ?, amount_bs = quantity * ?
+    WHERE type IN ('purchase', 'reload')
+      AND COALESCE(amount_bs, 0) = 0
+      AND COALESCE(amount_usd, 0) = 0
+  `).run(price.usd, price.bs, price.usd, price.bs);
 }

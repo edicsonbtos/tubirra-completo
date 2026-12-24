@@ -23,9 +23,8 @@ export function cuentas(businessId: number) {
   const cargadasTotal = q(`SELECT COALESCE(SUM(t.quantity),0) AS n ${base} AND t.type IN ('purchase','reload')`, businessId).n;
   const despachadasTotal = q(`SELECT COALESCE(SUM(t.quantity),0) AS n ${base} AND t.type = 'dispatch'`, businessId).n;
   const pend = q(`SELECT COALESCE(SUM(remaining_birras),0) AS n, COUNT(*) AS c FROM beer_sessions WHERE business_id = ? AND remaining_birras > 0 AND status != 'cancelled'`, businessId);
-  const price = q('SELECT unit_price_usd AS usd, unit_price_bs AS bs FROM products WHERE business_id = ? LIMIT 1', businessId);
-  const dineroHoy = { usd: cargadasHoy * (price.usd ?? 0.8), bs: cargadasHoy * (price.bs ?? 900) };
-  const dineroTotal = q(`SELECT COALESCE(SUM(total_paid_usd),0) AS usd, COALESCE(SUM(total_paid_bs),0) AS bs FROM beer_sessions WHERE business_id = ?`, businessId);
+  const dineroHoy = q(`SELECT COALESCE(SUM(t.amount_usd),0) AS usd, COALESCE(SUM(t.amount_bs),0) AS bs ${base} AND t.type IN ('purchase','reload') AND t.created_at >= ?`, businessId, t0);
+  const dineroTotal = q(`SELECT COALESCE(SUM(t.amount_usd),0) AS usd, COALESCE(SUM(t.amount_bs),0) AS bs ${base} AND t.type IN ('purchase','reload')`, businessId);
   return {
     cargadasHoy, despachadasHoy, cargadasTotal, despachadasTotal,
     pendientes: pend.n, billeterasConSaldo: pend.c,
@@ -41,7 +40,7 @@ export const dashboardRouter = createRouter({
     const db = getDb();
     const c = cuentas(ctx.user.businessId);
     const productList = await db.select().from(products).where(eq(products.businessId, ctx.user.businessId)).limit(1);
-    const rate = await db.select().from(exchangeRates).orderBy(sql`${exchangeRates.fetchedAt} DESC`).limit(1);
+    const rate = await db.select().from(exchangeRates).orderBy(sql`${exchangeRates.fetchedAt} DESC`, sql`${exchangeRates.id} DESC`).limit(1);
     return {
       birrasVendidas: c.cargadasHoy,
       birvasDespachadas: c.despachadasHoy,
@@ -55,7 +54,7 @@ export const dashboardRouter = createRouter({
   admin: authedQuery.query(async ({ ctx }) => {
     const db = getDb();
     const c = cuentas(ctx.user.businessId);
-    const rate = await db.select().from(exchangeRates).orderBy(sql`${exchangeRates.fetchedAt} DESC`).limit(1);
+    const rate = await db.select().from(exchangeRates).orderBy(sql`${exchangeRates.fetchedAt} DESC`, sql`${exchangeRates.id} DESC`).limit(1);
     const allSessions = await db.select().from(beerSessions).where(eq(beerSessions.businessId, ctx.user.businessId));
     const cashUsd = allSessions.filter((s) => s.paymentMethod === "cash_usd").length;
     const cashBs = allSessions.filter((s) => s.paymentMethod === "cash_bs").length;

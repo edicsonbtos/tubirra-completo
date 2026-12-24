@@ -1,8 +1,9 @@
 import { z } from "zod";
-import { createRouter, publicQuery, authedQuery } from "./middleware";
+import { createRouter, publicQuery, adminQuery } from "./middleware";
 import { getDb } from "./queries/connection";
 import { exchangeRates } from "@db/schema";
 import { desc } from "drizzle-orm";
+import { syncBcvRate } from "./lib/bcv";
 
 export const exchangeRouter = createRouter({
   get: publicQuery.query(async () => {
@@ -10,7 +11,7 @@ export const exchangeRouter = createRouter({
     const rate = await db
       .select()
       .from(exchangeRates)
-      .orderBy(desc(exchangeRates.fetchedAt))
+      .orderBy(desc(exchangeRates.fetchedAt), desc(exchangeRates.id))
       .limit(1);
 
     if (rate[0]) {
@@ -24,7 +25,7 @@ export const exchangeRouter = createRouter({
     return { rate: "40.00", source: "DEFAULT", fetchedAt: new Date() };
   }),
 
-  update: authedQuery
+  update: adminQuery
     .input(
       z.object({
         rate: z.coerce.number(),
@@ -41,27 +42,11 @@ export const exchangeRouter = createRouter({
       return { success: true, rate: input.rate };
     }),
 
-  sync: authedQuery.mutation(async () => {
-    try {
-      const res = await fetch(
-        "https://pydolarve.org/api/v1/dollar?page=bcv"
-      );
-      if (!res.ok) throw new Error("BCV API error");
-      const data = await res.json() as any;
-      const rate = data.price?.toString?.() || data.rate?.toString?.() || data.usd?.price?.toString?.();
-      if (!rate) throw new Error("Formato de respuesta inesperado");
-
-      const db = getDb();
-      db.insert(exchangeRates).values({
-        rateUsdToBs: parseFloat(rate),
-        source: "BCV",
-        fetchedAt: new Date(),
-      }).run();
-      return { success: true, rate };
-    } catch (e) {
-      throw new Error(
-        "Error sincronizando tasa BCV: " + (e as Error).message
-      );
+  sync: adminQuery.mutation(async () => {
+    const fetched = await syncBcvRate();
+    if (!fetched) {
+      throw new Error("No se pudo actualizar la tasa BCV; se conserva la ultima tasa buena");
     }
+    return { success: true, rate: fetched.rate, source: fetched.source, detail: fetched.detail };
   }),
 });
