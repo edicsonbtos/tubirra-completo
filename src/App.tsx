@@ -3,7 +3,6 @@ import Login from "./pages/Login";
 import NotFound from "./pages/NotFound";
 import { ModeSelect } from "./pages/ModeSelect";
 import { CashierDashboard } from "./pages/CashierDashboard";
-import { NewSale } from "./pages/NewSale";
 import { ChargeQR } from "./pages/ChargeQR";
 import { BarMode } from "./pages/BarMode";
 import { AdminDashboard } from "./pages/AdminDashboard";
@@ -24,7 +23,7 @@ export default function App() {
         <Route element={<RoleProtectedRoute allowedRoles={["cashier", "super_admin"]} />}>
           <Route element={<Layout />}>
             <Route path="/cashier" element={<CashierDashboard />} />
-            <Route path="/cashier/new-sale" element={<NewSale />} />
+            <Route path="/cashier/new-sale" element={<Navigate to="/cashier/charge" replace />} />
             <Route path="/cashier/charge" element={<ChargeQR />} />
           </Route>
         </Route>

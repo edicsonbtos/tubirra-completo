@@ -20,8 +20,8 @@ export function QrPdfButton({ className = "" }: { className?: string }) {
   return (
     <button onClick={onClick} disabled={busy}
       className={"flex items-center gap-2 rounded-xl bg-amber-500 px-5 py-3 text-sm font-bold text-white shadow hover:bg-amber-600 disabled:opacity-50 " + className}>
-      <QrCode className="h-5 w-5" />
-      {busy ? "Generando..." : "Descargar 100 QR para imprimir (PDF)"}
+      <QrCode className="h-5 w-5 shrink-0" />
+      <span className="text-left">{busy ? "Generando..." : "Descargar 100 QR para imprimir (PDF)"}</span>
     </button>
   );
 }
