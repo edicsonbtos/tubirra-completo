@@ -56,7 +56,7 @@ function seed() {
     businessId: 1,
     name: "Cerveza Polar",
     unitPriceUsd: 0.8,
-    unitPriceBs: 32.0,
+    unitPriceBs: 900.0,
     isActive: 1,
   }).run();
 

@@ -5,6 +5,16 @@ import { ShoppingCart, Beer, Settings, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { UserRole } from "@/hooks/useAuth";
 
+const fieldClass =
+  "w-full rounded-lg border border-slate-200 px-4 py-3 text-base outline-none transition-all focus:border-blue-500 focus:ring-2 focus:ring-blue-100";
+
+function focusField(e: React.PointerEvent<HTMLInputElement>) {
+  const input = e.currentTarget;
+  if (document.activeElement !== input) {
+    input.focus({ preventScroll: true });
+  }
+}
+
 export default function Login() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -80,27 +90,41 @@ export default function Login() {
 
           <form onSubmit={handleLogin} className="space-y-4">
             <div>
-              <label className="mb-1 block text-sm font-medium text-slate-700">
+              <label htmlFor="login-user" className="mb-1 block text-sm font-medium text-slate-700">
                 Correo electronico
               </label>
               <input
-                type="email"
+                id="login-user"
+                name="username"
+                type="text"
+                inputMode="email"
+                autoComplete="username"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                enterKeyHint="next"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
+                onPointerDown={focusField}
                 placeholder="admin@tubirra.ve"
-                className="w-full rounded-lg border border-slate-200 px-4 py-3 text-sm outline-none transition-all focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                className={fieldClass}
               />
             </div>
             <div>
-              <label className="mb-1 block text-sm font-medium text-slate-700">
+              <label htmlFor="login-password" className="mb-1 block text-sm font-medium text-slate-700">
                 Contrasena
               </label>
               <input
+                id="login-password"
+                name="password"
                 type="password"
+                autoComplete="current-password"
+                enterKeyHint="go"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
+                onPointerDown={focusField}
                 placeholder="••••••"
-                className="w-full rounded-lg border border-slate-200 px-4 py-3 text-sm outline-none transition-all focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                className={fieldClass}
               />
             </div>
 

@@ -24,7 +24,7 @@ export function cuentas(businessId: number) {
   const despachadasTotal = q(`SELECT COALESCE(SUM(t.quantity),0) AS n ${base} AND t.type = 'dispatch'`, businessId).n;
   const pend = q(`SELECT COALESCE(SUM(remaining_birras),0) AS n, COUNT(*) AS c FROM beer_sessions WHERE business_id = ? AND remaining_birras > 0 AND status != 'cancelled'`, businessId);
   const price = q('SELECT unit_price_usd AS usd, unit_price_bs AS bs FROM products WHERE business_id = ? LIMIT 1', businessId);
-  const dineroHoy = { usd: cargadasHoy * (price.usd ?? 0.8), bs: cargadasHoy * (price.bs ?? 32) };
+  const dineroHoy = { usd: cargadasHoy * (price.usd ?? 0.8), bs: cargadasHoy * (price.bs ?? 900) };
   const dineroTotal = q(`SELECT COALESCE(SUM(total_paid_usd),0) AS usd, COALESCE(SUM(total_paid_bs),0) AS bs FROM beer_sessions WHERE business_id = ?`, businessId);
   return {
     cargadasHoy, despachadasHoy, cargadasTotal, despachadasTotal,
