@@ -7,7 +7,7 @@ export function CuentasCards() {
     { label: "Cervezas cargadas hoy (ventas + recargas)", value: c?.cargadasHoy ?? 0, color: "text-emerald-600" },
     { label: "Cervezas despachadas hoy", value: c?.despachadasHoy ?? 0, color: "text-blue-600" },
     { label: "Pendientes en billeteras", value: c?.pendientes ?? 0, color: "text-amber-600" },
-    { label: "Dinero cobrado hoy", value: "$" + (c?.dineroHoyUsd ?? "0.00"), sub: "Bs. " + (c?.dineroHoyBs ?? "0.00"), color: "text-slate-800" },
+    { label: "Dinero cobrado hoy", value: (c?.dineroHoyBs ?? "0") + " Bs", sub: "$" + (c?.dineroHoyUsd ?? "0.00"), color: "text-slate-800" },
   ];
   return (
     <div className="mb-8">
@@ -22,7 +22,7 @@ export function CuentasCards() {
         ))}
       </div>
       <p className="mt-2 text-xs text-slate-400">
-        Totales históricos: cargadas {c?.cargadasTotal ?? 0} · despachadas {c?.despachadasTotal ?? 0} · cobrado {"$" + (c?.dineroTotalUsd ?? "0.00")}
+        Totales históricos: cargadas {c?.cargadasTotal ?? 0} · despachadas {c?.despachadasTotal ?? 0} · cobrado {(c?.dineroTotalBs ?? "0") + " Bs"}
       </p>
     </div>
   );

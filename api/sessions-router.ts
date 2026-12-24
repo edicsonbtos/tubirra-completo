@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { createRouter, authedQuery } from "./middleware";
-import { getDb, getSqlite } from "./queries/connection";
+import { getDb } from "./queries/connection";
 import { beerSessions, transactions, products } from "@db/schema";
 import { eq, and, desc } from "drizzle-orm";
 import { customAlphabet } from "nanoid";
@@ -141,11 +141,10 @@ export const sessionsRouter = createRouter({
       const db = getDb();
       const code = normalizeCode(input.code);
       const productList = await db.select().from(products).where(eq(products.businessId, ctx.user.businessId)).limit(1);
-      const unitPrice = productList[0]?.unitPriceUsd ?? 0.8;
-      const rateRow = getSqlite().prepare("SELECT rate_usd_to_bs AS r FROM exchange_rates ORDER BY fetched_at DESC LIMIT 1").get() as { r: number } | undefined;
-      const rate = rateRow?.r ?? 40;
-      const usd = unitPrice * input.quantity;
-      const bs = usd * rate;
+      const unitPriceUsd = productList[0]?.unitPriceUsd ?? 0.8;
+      const unitPriceBs = productList[0]?.unitPriceBs ?? 900;
+      const usd = unitPriceUsd * input.quantity;
+      const bs = unitPriceBs * input.quantity;
 
       const found = await db.select().from(beerSessions)
         .where(and(eq(beerSessions.id, code), eq(beerSessions.businessId, ctx.user.businessId))).limit(1);

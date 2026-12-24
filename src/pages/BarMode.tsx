@@ -4,12 +4,22 @@ import { useState, useRef, useEffect } from "react";
 import { useNavigate } from "react-router";
 import { Html5Qrcode } from "html5-qrcode";
 import { trpc } from "@/providers/trpc";
-import { ScanLine, Minus, ArrowLeft } from "lucide-react";
+import { ScanLine, Minus, Plus, ArrowLeft } from "lucide-react";
+
+type BarSession = {
+  valid?: boolean;
+  sessionId: string;
+  customerName?: string | null;
+  remainingBirras: number;
+};
 
 export function BarMode() {
   const navigate = useNavigate();
   const [view, setView] = useState<"idle" | "scanning" | "result">("idle");
-  const [session, setSession] = useState<any>(null);
+  const [session, setSession] = useState<BarSession | null>(null);
+  const [qty, setQty] = useState(1);
+  const [done, setDone] = useState<{ qty: number; remaining: number } | null>(null);
+  const [dispatchError, setDispatchError] = useState<string | null>(null);
   const [cameraError, setCameraError] = useState<string | null>(null);
   const qrRef = useRef<HTMLDivElement>(null);
   const scannerRef = useRef<Html5Qrcode | null>(null);
@@ -20,6 +30,15 @@ export function BarMode() {
   };
 
   const [manual, setManual] = useState("");
+
+  const showSession = (data: BarSession | null) => {
+    setSession(data);
+    setQty(1);
+    setDone(null);
+    setDispatchError(null);
+    setView("result");
+  };
+
   const lookup = async (text: string) => {
     try {
       const res = await fetch("/api/trpc/scan.validate?input=" + encodeURIComponent(JSON.stringify({ json: { sessionId: normalizeCode(text), deviceType: "bar" } })), {
@@ -27,16 +46,17 @@ export function BarMode() {
       });
       const json = await res.json();
       const data = json.result?.data?.json;
-      if (!data?.valid) { setSession(null); setView("result"); return; }
-      setSession(data);
-      setView("result");
-      if (data.remainingBirras <= 0) setTimeout(reset, 3000);
-    } catch { setSession(null); setView("result"); }
+      if (!data?.valid) { showSession(null); return; }
+      showSession(data);
+    } catch { showSession(null); }
   };
 
   const reset = () => {
     setView("idle");
     setSession(null);
+    setQty(1);
+    setDone(null);
+    setDispatchError(null);
     setCameraError(null);
   };
 
@@ -58,11 +78,9 @@ export function BarMode() {
         });
         const json = await res.json();
         const data = json.result?.data?.json;
-        if (!data?.valid) { setSession(null); setView("result"); return; }
-        setSession(data);
-        setView("result");
-        if (data.remainingBirras <= 0) setTimeout(reset, 3000);
-      } catch { setSession(null); setView("result"); }
+        if (!data?.valid) { showSession(null); return; }
+        showSession(data);
+      } catch { showSession(null); }
     }).catch((err) => {
       if (!cancelled) setCameraError(cameraErrorMessage(err));
     });
@@ -74,12 +92,21 @@ export function BarMode() {
     };
   }, [view]);
 
-  const handleDispatch = async (qty: number) => {
-    if (!session || session.remainingBirras < qty) return;
-    const res = await dispatchMut.mutateAsync({ sessionId: session.sessionId, quantity: qty });
-    setSession((p: any) => ({ ...p, remainingBirras: res.newRemaining }));
-    beep();
-    setTimeout(reset, 4000);
+  const remaining = session?.remainingBirras ?? 0;
+  const maxQty = Math.max(1, remaining);
+
+  const handleDispatch = async () => {
+    if (!session || qty < 1 || qty > remaining || dispatchMut.isPending) return;
+    setDispatchError(null);
+    try {
+      const res = await dispatchMut.mutateAsync({ sessionId: session.sessionId, quantity: qty });
+      setSession((p) => (p ? { ...p, remainingBirras: res.newRemaining } : p));
+      setDone({ qty, remaining: res.newRemaining });
+      beep();
+    } catch (e: unknown) {
+      const message = e instanceof Error ? e.message : "No se pudo descontar. Intentalo de nuevo.";
+      setDispatchError(message || "No se pudo descontar. Intentalo de nuevo.");
+    }
   };
 
   if (view === "idle") return (
@@ -107,24 +134,69 @@ export function BarMode() {
     </div>
   );
 
-  const ok = session && session.remainingBirras > 0;
+  if (done) {
+    const beerWord = done.qty === 1 ? "cerveza" : "cervezas";
+    const saldoWord = done.remaining === 1 ? "cerveza" : "cervezas";
+    return (
+      <div className="flex min-h-dvh w-full flex-col items-center justify-center bg-[#10b981] px-4 py-8 text-white">
+        <p className="text-center text-2xl font-bold sm:text-3xl">
+          Se descontaron {done.qty} {beerWord}. Saldo: {done.remaining} {saldoWord}.
+        </p>
+        <button onClick={reset} className="mt-8 w-full max-w-sm rounded-2xl bg-white/20 px-6 py-4 text-lg font-bold backdrop-blur-sm hover:bg-white/30">
+          Escanear el siguiente
+        </button>
+      </div>
+    );
+  }
+
+  const ok = session && remaining > 0;
   return (
     <div className={`flex min-h-dvh w-full flex-col items-center justify-center px-4 py-8 text-white transition-colors ${ok ? "bg-[#10b981]" : "bg-[#ef4444]"}`}>
       {ok ? <>
         <p className="text-xl opacity-90">{session.customerName || "Cliente"}</p>
-        <p className="text-7xl font-bold">{session.remainingBirras}</p>
-        <p className="mb-6 text-lg opacity-90">birras disponibles</p>
-        <div className="flex flex-wrap justify-center gap-3 sm:gap-4">
-          {[1,2,6].map(q => (
-            <button key={q} onClick={() => handleDispatch(q)} disabled={dispatchMut.isPending || session.remainingBirras < q} className="flex items-center gap-2 rounded-2xl bg-white/20 px-6 py-5 text-2xl font-bold backdrop-blur-sm hover:bg-white/30 disabled:opacity-50 sm:px-8 sm:py-6">
-              <Minus className="h-6 w-6" />{q}
-            </button>
-          ))}
+        <p className="text-7xl font-bold">{remaining}</p>
+        <p className="mb-6 text-lg opacity-90">cervezas disponibles</p>
+
+        {dispatchError && (
+          <div className="mb-4 w-full max-w-sm rounded-xl bg-red-700/80 px-4 py-3 text-center text-sm font-semibold">
+            No se descontó: {dispatchError}
+          </div>
+        )}
+
+        <div className="flex items-center gap-4">
+          <button
+            type="button"
+            aria-label="Quitar una cerveza"
+            onClick={() => setQty((n) => Math.max(1, n - 1))}
+            disabled={qty <= 1 || dispatchMut.isPending}
+            className="flex h-16 w-16 items-center justify-center rounded-2xl bg-white/20 text-3xl font-bold backdrop-blur-sm hover:bg-white/30 disabled:opacity-40"
+          >
+            <Minus className="h-8 w-8" />
+          </button>
+          <p className="min-w-[4rem] text-center text-5xl font-bold tabular-nums">{qty}</p>
+          <button
+            type="button"
+            aria-label="Agregar una cerveza"
+            onClick={() => setQty((n) => Math.min(maxQty, n + 1))}
+            disabled={qty >= remaining || dispatchMut.isPending}
+            className="flex h-16 w-16 items-center justify-center rounded-2xl bg-white/20 text-3xl font-bold backdrop-blur-sm hover:bg-white/30 disabled:opacity-40"
+          >
+            <Plus className="h-8 w-8" />
+          </button>
         </div>
+
+        <button
+          type="button"
+          onClick={handleDispatch}
+          disabled={dispatchMut.isPending || qty < 1 || qty > remaining}
+          className="mt-8 w-full max-w-sm rounded-2xl bg-white px-6 py-5 text-2xl font-bold text-emerald-700 shadow-lg hover:bg-emerald-50 disabled:opacity-50"
+        >
+          {dispatchMut.isPending ? "Descontando..." : "TOTAL"}
+        </button>
         <button onClick={reset} className="mt-8 text-sm opacity-80 hover:opacity-100">Escanear otro</button>
       </> : <>
         <p className="text-center text-4xl font-bold">{session ? "SALDO AGOTADO" : "QR NO VÁLIDO"}</p>
-        <button onClick={reset} className="mt-8 rounded-lg bg-white/20 px-6 py-3 text-sm font-medium backdrop-blur-sm">Escanear otro</button>
+        <button onClick={reset} className="mt-8 rounded-lg bg-white/20 px-6 py-3 text-sm font-medium backdrop-blur-sm">Escanear el siguiente</button>
       </>}
     </div>
   );

@@ -15,11 +15,11 @@ export function ChargeQR() {
   const [manual, setManual] = useState("");
   const [wallet, setWallet] = useState<Wallet | null>(null);
   const [qty, setQty] = useState(1);
-  const [method, setMethod] = useState<"cash_usd" | "cash_bs" | "point_of_sale">("cash_usd");
+  const [method, setMethod] = useState<"cash_usd" | "cash_bs" | "point_of_sale">("cash_bs");
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const qrRef = useRef<HTMLDivElement>(null);
   const { data: products } = trpc.products.list.useQuery();
-  const unitPrice = products?.[0]?.unitPriceUsd ?? 0.8;
+  const unitPriceBs = products?.[0]?.unitPriceBs ?? 900;
   const charge = trpc.sessions.charge.useMutation();
 
   const lookup = async (raw: string) => {
@@ -67,7 +67,7 @@ export function ChargeQR() {
     if (!wallet || qty < 1) return;
     try {
       const res = await charge.mutateAsync({ code: wallet.sessionId, quantity: qty, paymentMethod: method });
-      setMsg({ ok: true, text: (res.isReload ? "Recarga" : "Carga") + " de " + res.added + " birras a " + res.sessionId + ". Saldo: " + res.newRemaining + " birras. Cobrado: $" + res.totalUsd.toFixed(2) });
+      setMsg({ ok: true, text: (res.isReload ? "Recarga" : "Carga") + " de " + res.added + " birras a " + res.sessionId + ". Saldo: " + res.newRemaining + " birras. Cobrado: " + Number(res.totalBs).toFixed(0) + " Bs" });
       setWallet(null);
       utils.dashboard.invalidate();
     } catch (e: any) {
@@ -124,12 +124,13 @@ export function ChargeQR() {
 
           <p className="mt-6 mb-2 text-sm font-medium text-slate-600">Pago</p>
           <div className="flex flex-wrap gap-2">
-            {([["cash_usd", "Efectivo $"], ["cash_bs", "Efectivo Bs"], ["point_of_sale", "Punto"]] as const).map(([id, label]) => (
+            {([["cash_bs", "Efectivo Bs"], ["cash_usd", "Efectivo $"], ["point_of_sale", "Punto"]] as const).map(([id, label]) => (
               <button key={id} onClick={() => setMethod(id)} className={"rounded-lg px-4 py-2 text-sm font-semibold " + (method === id ? "bg-slate-800 text-white" : "bg-slate-100 text-slate-700")}>{label}</button>
             ))}
           </div>
 
-          <p className="mt-6 text-lg">Total a cobrar: <b>{"$" + (qty * unitPrice).toFixed(2)}</b></p>
+          <p className="mt-2 text-sm text-slate-500">{unitPriceBs.toFixed(0)} Bs por cerveza</p>
+          <p className="mt-4 text-lg">Total a cobrar: <b>{(qty * unitPriceBs).toFixed(0)} Bs</b></p>
 
           <div className="mt-6 flex flex-col gap-3 sm:flex-row">
             <button onClick={doCharge} disabled={charge.isPending} className="flex-1 rounded-xl bg-emerald-600 px-6 py-4 text-lg font-bold text-white hover:bg-emerald-700 disabled:opacity-50">

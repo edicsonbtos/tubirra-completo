@@ -70,6 +70,9 @@ function initSchema(db: Database.Database) {
     CREATE INDEX IF NOT EXISTS idx_transactions_created ON transactions(created_at);
   `);
 
+  // Precio vigente: 900 Bs por cerveza. Actualiza solo el precio viejo del seed (32 Bs).
+  db.prepare("UPDATE products SET unit_price_bs = 900 WHERE unit_price_bs = 32 OR unit_price_bs = 32.0").run();
+
   const n = (db.prepare("SELECT COUNT(*) AS n FROM users").get() as { n: number }).n;
   if (n > 0) return;
 
@@ -90,7 +93,7 @@ function initSchema(db: Database.Database) {
   ins.run("cajera@tubirra.ve", h(pw.cashier), "cashier", "Caja");
   ins.run("barra@tubirra.ve", h(pw.bar), "bartender", "Barra");
   if (!(db.prepare("SELECT COUNT(*) AS n FROM products").get() as { n: number }).n) {
-    db.prepare("INSERT INTO products (business_id, name, unit_price_usd, unit_price_bs) VALUES (1, 'Cerveza', 0.8, 32.0)").run();
+    db.prepare("INSERT INTO products (business_id, name, unit_price_usd, unit_price_bs) VALUES (1, 'Cerveza', 0.8, 900.0)").run();
   }
   if (!(db.prepare("SELECT COUNT(*) AS n FROM exchange_rates").get() as { n: number }).n) {
     db.prepare("INSERT INTO exchange_rates (rate_usd_to_bs, source) VALUES (40.0, 'MANUAL')").run();
