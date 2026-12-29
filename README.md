@@ -1,73 +1,94 @@
-# React + TypeScript + Vite
+# Tu Birra
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Sistema de pulseras (QR) para venta y despacho de birras en una licorería.
+Backend en **Hono + tRPC + Drizzle/SQLite**, frontend en **React 19 + Vite + Tailwind**.
 
-Currently, two official plugins are available:
+## Requisitos
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) (or [oxc](https://oxc.rs) when used in [rolldown-vite](https://vite.dev/guide/rolldown)) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+- Node.js 20+ (se prueba con Node 22)
+- Compilador nativo para `better-sqlite3` (build tools: `python3`, `make`, `g++`)
+  — si usas una imagen con binarios prebuilt, no hace falta.
 
-## React Compiler
+## Configuración
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+1. **Dependencias**
 
-## Expanding the ESLint configuration
+   ```bash
+   npm install
+   ```
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+   Si `better-sqlite3` falla al compilar por descarga de headers, instala con los
+   headers locales:
 
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
+   ```bash
+   NODE_TLS_REJECT_UNAUTHORIZED=0 npm install --nodedir=/usr/local
+   ```
 
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
+2. **Variables de entorno**
 
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-```
+   Copia `.env.example` a `.env` y completa los valores **requeridos**:
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
+   ```bash
+   cp .env.example .env
+   ```
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+   - `JWT_SECRET` → **obligatorio** (clave para firmar tokens; no hay relleno por defecto).
+   - `DATABASE_URL` → ruta del SQLite (p.ej. `./db/dev.db`).
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-```
+3. **Base de datos**
+
+   Conectarse y sembrar datos de prueba (idempotente, aplica migraciones si hace falta):
+
+   ```bash
+   npm run db:seed
+   ```
+
+   Credenciales de prueba (console, no en la UI):
+
+   - Admin: `admin@tubirra.ve / admin123`
+   - Cajera: `cajera@tubirra.ve / cajera123`
+   - Barra: `barra@tubirra.ve / barra123`
+
+   Pour migrar manualmente: `npm run db:migrate`.
+
+## Scripts
+
+| Script | Descripción |
+| --- | --- |
+| `npm run dev` | Servidor de desarrollo (frontend + API en `:3000`) |
+| `npm run build` | Build de producción (frontend + bundle del API) |
+| `npm start` | Ejecutar el build de producción |
+| `npm run test` | Tests (vitest) |
+| `npm run lint` | ESLint |
+| `npm run check` | TypeScript (`tsc -b`) |
+| `npm run db:seed` | Sembrar / migrar base de datos |
+| `npm run db:generate` | Generar migración a partir del esquema |
+
+## Estructura
+
+- `api/` — routers tRPC, middleware de roles, contexto, helpers.
+- `db/` — schema (Drizzle), migraciones, seed.
+- `src/` — frontend (React + Vite), hooks, proveedores, páginas.
+- `contracts/` — constantes compartidas.
+
+## Roles
+
+- **super_admin** — gestión (precios, usuarios, tasa, QR de prueba) y puede navegar
+  entre los modos Caja / Barra / Admin.
+- **cashier** — crea ventas (sesiones) y recarga pulseras.
+- **bartender** — escanea QR y despacha birras.
+
+## Notas técnicas / deuda
+
+- Las migraciones SQL están versionadas en `db/migrations/`.
+- `npm audit`: la única vuln restante es **moderada** en `@hono/node-server`
+  (`serveStatic`); la fija exige la major `2.x` (breaking), así que se mantiene en
+  rango `1.x` para el prototipo. Las dependencias transitivas (`mysql2`, `lodash`,
+  `semver`) están forzadas a versiones parcheadas vía `overrides` en `package.json`.
+- Los componentes `src/components/ui/*` incluyen boilerplate shadcn no usado; se
+  ignoran en ESLint sus reglas de fast-refresh/purity.
+
+## Plan de acción
+
+El plan detallado de seguridad, flujos, tests y dependencias está en
+[`PLAN.md`](./PLAN.md).
