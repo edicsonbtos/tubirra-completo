@@ -2,7 +2,7 @@ import { z } from "zod";
 import { createRouter, publicQuery, adminQuery } from "./middleware";
 import { getDb } from "./queries/connection";
 import { users, businesses } from "@db/schema";
-import { eq } from "drizzle-orm";
+import { eq, and } from "drizzle-orm";
 import bcrypt from "bcryptjs";
 import { createToken } from "./lib/jwt";
 
@@ -24,6 +24,10 @@ export const authRouter = createRouter({
 
       if (!user[0]) {
         throw new Error("Credenciales invalidas");
+      }
+
+      if (user[0].isActive !== 1) {
+        throw new Error("Usuario desactivado. Contacta al administrador.");
       }
 
       const isValid = await bcrypt.compare(input.password, user[0].passwordHash);
@@ -76,17 +80,18 @@ export const authRouter = createRouter({
     };
   }),
 
-  register: publicQuery
+  // Admin-only: creates an operator inside the admin's own business.
+  // role/businessId are NOT taken from the client (no privilege escalation):
+  // every account created here is a cashier.
+  register: adminQuery
     .input(
       z.object({
         name: z.string().min(1),
         email: z.string().email(),
         password: z.string().min(6),
-        businessId: z.number().optional(),
-        role: z.enum(["super_admin", "cashier", "bartender"]).optional(),
       })
     )
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
       const db = getDb();
       const existing = await db
         .select()
@@ -104,8 +109,8 @@ export const authRouter = createRouter({
         name: input.name,
         email: input.email,
         passwordHash: hashedPassword,
-        businessId: input.businessId || 1,
-        role: input.role || "cashier",
+        businessId: ctx.user.businessId,
+        role: "cashier",
         isActive: 1,
       }).returning({ id: users.id }).all();
 
@@ -174,13 +179,17 @@ export const authRouter = createRouter({
         isActive: z.number().optional(),
       })
     )
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
       const db = getDb();
       const { id, ...data } = input;
-      await db
+      // Scope to the admin's own business to prevent cross-tenant edits.
+      const result = await db
         .update(users)
         .set({ ...data, updatedAt: new Date() })
-        .where(eq(users.id, id));
+        .where(and(eq(users.id, id), eq(users.businessId, ctx.user.businessId)));
+      if (result.changes === 0) {
+        throw new Error("Usuario no encontrado en tu licoreria");
+      }
       return { success: true };
     }),
 });

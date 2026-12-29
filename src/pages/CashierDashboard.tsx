@@ -50,7 +50,7 @@ function AnimatedNumber({ value, prefix = "", duration = 800 }: { value: number 
 export function CashierDashboard() {
   const navigate = useNavigate();
   const { data: dashboard } = trpc.dashboard.cashier.useQuery();
-  const { data: recentTx } = trpc.transactions.listByBusiness.useQuery();
+  const { data: recentTx } = trpc.transactions.listByBusiness.useQuery({});
   const { data: exchangeData } = trpc.exchange.get.useQuery();
 
   const kpis = [
@@ -64,7 +64,7 @@ export function CashierDashboard() {
     },
     {
       label: "Birras Despachadas",
-      value: dashboard?.birvasDespachadas || 0,
+      value: dashboard?.birrasDespachadas || 0,
       prefix: "",
       color: "text-blue-500",
       bg: "bg-blue-50",

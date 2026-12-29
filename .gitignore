@@ -30,7 +30,8 @@ dist-ssr
 *.db
 *.sqlite
 *.sqlite3
-db/migrations/*.sql
+*.db-shm
+*.db-wal
 # TypeScript cache
 *.tsbuildinfo
 # Build outputs

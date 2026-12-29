@@ -25,14 +25,12 @@ export const transactionsRouter = createRouter({
 
   listByBusiness: authedQuery
     .input(
-      z
-        .object({
-          limit: z.number().min(1).max(100).optional().default(50),
-          offset: z.number().min(0).optional().default(0),
-        })
-        .optional()
+      z.object({
+        limit: z.number().min(1).max(100).optional().default(50),
+        offset: z.number().min(0).optional().default(0),
+      })
     )
-    .query(async ({ ctx }) => {
+    .query(async ({ input, ctx }) => {
       const db = getDb();
       const result = await db
         .select({
@@ -40,19 +38,22 @@ export const transactionsRouter = createRouter({
           sessionId: transactions.sessionId,
           type: transactions.type,
           quantity: transactions.quantity,
+          revenueUsd: transactions.revenueUsd,
+          revenueBs: transactions.revenueBs,
           operatorName: users.name,
           deviceType: transactions.deviceType,
           createdAt: transactions.createdAt,
         })
         .from(transactions)
-        .innerJoin(
+        .leftJoin(
           beerSessions,
           eq(transactions.sessionId, beerSessions.id)
         )
-        .innerJoin(users, eq(transactions.operatorId, users.id))
+        .leftJoin(users, eq(transactions.operatorId, users.id))
         .where(eq(beerSessions.businessId, ctx.user.businessId))
         .orderBy(desc(transactions.createdAt))
-        .limit(50);
+        .limit(input.limit)
+        .offset(input.offset);
 
       return result;
     }),

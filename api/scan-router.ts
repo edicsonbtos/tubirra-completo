@@ -3,11 +3,13 @@ import { createRouter, authedQuery } from "./middleware";
 import { getDb } from "./queries/connection";
 import { beerSessions } from "@db/schema";
 import { eq } from "drizzle-orm";
+import { parseSessionId } from "./lib/session-id";
 
 export const scanRouter = createRouter({
   validate: authedQuery
     .input(
       z.object({
+        // Accepts the raw scanned payload (id or URL); parsed server-side.
         sessionId: z.string(),
         deviceType: z.enum(["cashier", "bar"]),
       })
@@ -15,17 +17,27 @@ export const scanRouter = createRouter({
     .query(async ({ input, ctx }) => {
       const db = getDb();
 
+      // Normalize whatever was scanned (bare id or /s/<id> URL) into an id.
+      const sessionId = parseSessionId(input.sessionId);
+      if (!sessionId) {
+        return {
+          valid: false,
+          error: "QR no valido",
+          sessionId: input.sessionId,
+        };
+      }
+
       const session = await db
         .select()
         .from(beerSessions)
-        .where(eq(beerSessions.id, input.sessionId))
+        .where(eq(beerSessions.id, sessionId))
         .limit(1);
 
       if (!session[0]) {
         return {
           valid: false,
           error: "QR no valido",
-          sessionId: input.sessionId,
+          sessionId: sessionId,
         };
       }
 

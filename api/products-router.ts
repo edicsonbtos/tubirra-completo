@@ -1,8 +1,8 @@
 import { z } from "zod";
-import { createRouter, authedQuery } from "./middleware";
+import { createRouter, authedQuery, adminQuery } from "./middleware";
 import { getDb } from "./queries/connection";
 import { products } from "@db/schema";
-import { eq } from "drizzle-orm";
+import { eq, and } from "drizzle-orm";
 
 export const productsRouter = createRouter({
   list: authedQuery.query(async ({ ctx }) => {
@@ -15,33 +15,46 @@ export const productsRouter = createRouter({
 
   getById: authedQuery
     .input(z.object({ id: z.number() }))
-    .query(async ({ input }) => {
+    .query(async ({ input, ctx }) => {
       const db = getDb();
       const result = await db
         .select()
         .from(products)
-        .where(eq(products.id, input.id))
+        .where(
+          and(
+            eq(products.id, input.id),
+            eq(products.businessId, ctx.user.businessId)
+          )
+        )
         .limit(1);
       return result[0] || null;
     }),
 
-  update: authedQuery
+  update: adminQuery
     .input(
       z.object({
         id: z.number(),
-        name: z.string().optional(),
-        unitPriceUsd: z.coerce.number().optional(),
-        unitPriceBs: z.coerce.number().optional(),
-        isActive: z.number().optional(),
+        name: z.string().min(1).optional(),
+        unitPriceUsd: z.coerce.number().positive().optional(),
+        unitPriceBs: z.coerce.number().nonnegative().optional(),
+        isActive: z.union([z.literal(0), z.literal(1)]).optional(),
       })
     )
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
       const db = getDb();
       const { id, ...data } = input;
-      await db
+      const result = await db
         .update(products)
         .set(data)
-        .where(eq(products.id, id));
+        .where(
+          and(
+            eq(products.id, id),
+            eq(products.businessId, ctx.user.businessId)
+          )
+        );
+      if (result.changes === 0) {
+        throw new Error("Producto no encontrado en tu licoreria");
+      }
       return { success: true };
     }),
 });

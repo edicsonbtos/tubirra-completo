@@ -38,20 +38,20 @@ export function useAuth() {
     window.location.href = "/login";
   }, [utils]);
 
-  const authUser = user
-    ? ({
-        id: user.id,
-        name: user.name,
-        email: user.email,
-        role: user.role as UserRole,
-        businessId: user.businessId,
-        businessName: user.businessName || "",
-        isActive: user.isActive,
-      } as AuthUser)
-    : null;
+  return useMemo(() => {
+    const authUser = user
+      ? ({
+          id: user.id,
+          name: user.name,
+          email: user.email,
+          role: user.role as UserRole,
+          businessId: user.businessId,
+          businessName: user.businessName || "",
+          isActive: user.isActive,
+        } as AuthUser)
+      : null;
 
-  return useMemo(
-    () => ({
+    return {
       user: authUser,
       isAuthenticated: !!authUser,
       isLoading: isLoading,
@@ -64,15 +64,14 @@ export function useAuth() {
       loginError: loginMutation.error?.message || null,
       logout,
       refresh: refetch,
-    }),
-    [
-      authUser,
-      isLoading,
-      loginMutation.isPending,
-      loginMutation.error,
-      loginMutation.mutate,
-      logout,
-      refetch,
-    ]
-  );
+    };
+  }, [
+    user,
+    isLoading,
+    loginMutation.isPending,
+    loginMutation.error,
+    loginMutation.mutate,
+    logout,
+    refetch,
+  ]);
 }

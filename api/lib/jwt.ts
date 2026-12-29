@@ -1,14 +1,17 @@
 import { SignJWT, jwtVerify } from "jose";
+import { env } from "./env";
 
-const SECRET_KEY = new TextEncoder().encode(
-  process.env.JWT_SECRET || "tubirra-super-secret-key-2024-change-in-production"
-);
+// The secret is mandatory (see env.ts). There is intentionally NO hardcoded
+// fallback: a leaked default secret would let anyone forge tokens.
+const SECRET_KEY = new TextEncoder().encode(env.jwtSecret);
 
-export async function createToken(payload: {
+export type TokenPayload = {
   userId: number;
   email: string;
   role: string;
-}): Promise<string> {
+};
+
+export async function createToken(payload: TokenPayload): Promise<string> {
   return new SignJWT(payload)
     .setProtectedHeader({ alg: "HS256" })
     .setExpirationTime("7d")
@@ -16,12 +19,12 @@ export async function createToken(payload: {
     .sign(SECRET_KEY);
 }
 
-export async function verifyToken(token: string) {
+export async function verifyToken(token: string): Promise<TokenPayload | null> {
   try {
     const { payload } = await jwtVerify(token, SECRET_KEY, {
       clockTolerance: 60,
     });
-    return payload as { userId: number; email: string; role: string };
+    return payload as TokenPayload;
   } catch {
     return null;
   }

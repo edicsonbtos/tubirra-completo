@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import type { Product } from "@db/schema";
 import { useLocation, useNavigate } from "react-router";
 import { trpc } from "@/providers/trpc";
 import {
@@ -139,7 +140,7 @@ export function AdminDashboard() {
     }
     let active = true;
     import("qrcode").then((QRCode) => {
-      QRCode.toDataURL(`https://tubirra.ve/s/${testSessionId}`, {
+      QRCode.toDataURL(`${testSessionId}`, {
         width: 320,
         margin: 2,
         color: { dark: "#0f172a", light: "#ffffff" },
@@ -239,7 +240,7 @@ export function AdminDashboard() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {(adminData?.recentTransactions || []).map((tx: any) => (
+                  {(adminData?.recentTransactions || []).map((tx) => (
                     <TableRow key={tx.id}>
                       <TableCell>#{tx.id}</TableCell>
                       <TableCell className="font-mono text-xs">
@@ -347,7 +348,7 @@ export function AdminDashboard() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {(products || []).map((p: any) => (
+                  {(products || []).map((p) => (
                     <ProductRow
                       key={p.id}
                       product={p}
@@ -386,7 +387,7 @@ export function AdminDashboard() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {(activeSessions || []).map((s: any) => (
+                  {(activeSessions || []).map((s) => (
                     <TableRow key={s.id}>
                       <TableCell className="font-mono text-xs">{s.id}</TableCell>
                       <TableCell>{s.customerName || "-"}</TableCell>
@@ -536,7 +537,7 @@ export function AdminDashboard() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {(users || []).map((u: any) => (
+                  {(users || []).map((u) => (
                     <TableRow key={u.id}>
                       <TableCell>{u.name}</TableCell>
                       <TableCell>{u.email}</TableCell>
@@ -655,11 +656,11 @@ function ProductRow({
   product,
   onUpdate,
 }: {
-  product: any;
+  product: Product;
   onUpdate: (data: { unitPriceUsd?: string; unitPriceBs?: string }) => void;
 }) {
-  const [usd, setUsd] = useState(product.unitPriceUsd);
-  const [bs, setBs] = useState(product.unitPriceBs);
+  const [usd, setUsd] = useState(String(product.unitPriceUsd));
+  const [bs, setBs] = useState(String(product.unitPriceBs));
 
   return (
     <TableRow>

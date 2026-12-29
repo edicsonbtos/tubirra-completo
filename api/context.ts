@@ -28,7 +28,9 @@ export async function createContext(
           .from(users)
           .where(eq(users.id, payload.userId))
           .limit(1);
-        if (user[0]) {
+        // Reject deactivated users: a disabled account must not be usable,
+        // even with a still-valid token.
+        if (user[0] && user[0].isActive === 1) {
           ctx.user = user[0];
         }
       }

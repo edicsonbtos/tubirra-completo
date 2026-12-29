@@ -35,7 +35,7 @@ export const users = sqliteTable("users", {
     .default(1),
   createdAt: integer("created_at", { mode: "timestamp" }).$defaultFn(() => new Date()).notNull(),
   updatedAt: integer("updated_at", { mode: "timestamp" }).$defaultFn(() => new Date()).notNull(),
-  lastSignInAt: integer("last_sign_in_at", { mode: "timestamp" }).$defaultFn(() => new Date()).notNull(),
+  lastSignInAt: integer("last_sign_in_at", { mode: "timestamp" }),
 });
 
 export type User = typeof users.$inferSelect;
@@ -106,6 +106,8 @@ export const transactions = sqliteTable(
     sessionId: text("session_id").notNull(),
     type: text("type", { enum: ["purchase", "dispatch", "reload"] }).notNull(),
     quantity: integer("quantity").notNull(),
+    revenueUsd: real("revenue_usd").notNull().default(0),
+    revenueBs: real("revenue_bs").notNull().default(0),
     operatorId: integer("operator_id", { mode: "number" }).notNull(),
     deviceType: text("device_type", { enum: ["cashier", "bar"] }).notNull(),
     createdAt: integer("created_at", { mode: "timestamp" }).$defaultFn(() => new Date()).notNull(),

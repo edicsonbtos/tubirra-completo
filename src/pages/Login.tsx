@@ -87,7 +87,7 @@ export default function Login() {
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="admin@tubirra.ve"
+                placeholder="tu correo"
                 className="w-full rounded-lg border border-slate-200 px-4 py-3 text-sm outline-none transition-all focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
               />
             </div>
@@ -117,17 +117,6 @@ export default function Login() {
             </button>
           </form>
 
-          {/* Quick login hints */}
-          <div className="mt-4 rounded-lg bg-slate-50 p-3">
-            <p className="mb-1 text-xs font-medium text-slate-500">
-              Credenciales de prueba:
-            </p>
-            <div className="space-y-0.5 text-xs text-slate-400">
-              <p>Admin: admin@tubirra.ve / admin123</p>
-              <p>Cajera: cajera@tubirra.ve / cajera123</p>
-              <p>Barra: barra@tubirra.ve / barra123</p>
-            </div>
-          </div>
         </div>
 
         {/* Role Selector (shown after login) */}

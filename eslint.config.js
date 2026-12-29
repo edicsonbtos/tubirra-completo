@@ -20,4 +20,21 @@ export default defineConfig([
       globals: globals.browser,
     },
   },
+  // shadcn/ui components are generated boilerplate: they export multiple
+  // helpers per file and use impure patterns, so fast-refresh/purity rules
+  // don't apply to them.
+  {
+    files: ['src/components/ui/**/*.{ts,tsx}'],
+    rules: {
+      'react-refresh/only-export-components': 'off',
+      'react-hooks/purity': 'off',
+    },
+  },
+  // Tests use dynamic fixture casting; explicit any is acceptable there.
+  {
+    files: ['api/**/*.test.ts', 'api/test/**/*.ts', 'vitest.setup.ts'],
+    rules: {
+      '@typescript-eslint/no-explicit-any': 'off',
+    },
+  },
 ])

@@ -51,9 +51,9 @@ export const dashboardRouter = createRouter({
       .orderBy(sql`${exchangeRates.fetchedAt} DESC`)
       .limit(1);
 
-    return {
-      birrasVendidas,
-      birvasDespachadas: birrasDespachadas,
+      return {
+        birrasVendidas,
+        birrasDespachadas,
       ventasUsd: ventasUsd.toFixed(2),
       ventasBs: ventasBs.toFixed(2),
       unitPrice: productList[0]?.unitPriceUsd || 0.8,
@@ -124,11 +124,21 @@ export const dashboardRouter = createRouter({
     ).length;
     const totalPayments = cashUsd + cashBs + pos || 1;
 
-    // Recent transactions
+    // Recent transactions for the whole business (not just the viewer's own).
     const recentTx = await db
-      .select()
+      .select({
+        id: transactions.id,
+        sessionId: transactions.sessionId,
+        type: transactions.type,
+        quantity: transactions.quantity,
+        revenueUsd: transactions.revenueUsd,
+        revenueBs: transactions.revenueBs,
+        deviceType: transactions.deviceType,
+        createdAt: transactions.createdAt,
+      })
       .from(transactions)
-      .where(eq(transactions.operatorId, ctx.user.id))
+      .leftJoin(beerSessions, eq(transactions.sessionId, beerSessions.id))
+      .where(eq(beerSessions.businessId, ctx.user.businessId))
       .orderBy(sql`${transactions.createdAt} DESC`)
       .limit(10);
 

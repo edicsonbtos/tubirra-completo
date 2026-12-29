@@ -367,7 +367,7 @@ function QRCodeDisplay({ sessionId }: { sessionId: string }) {
 
   useEffect(() => {
     import("qrcode").then((QRCode) => {
-      QRCode.toDataURL(`https://tubirra.ve/s/${sessionId}`, {
+      QRCode.toDataURL(`${sessionId}`, {
         width: 280,
         margin: 2,
         color: { dark: "#0f172a", light: "#ffffff" },

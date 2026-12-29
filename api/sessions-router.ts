@@ -1,43 +1,62 @@
 import { z } from "zod";
-import { createRouter, authedQuery } from "./middleware";
+import { createRouter, authedQuery, cashierQuery, barQuery, adminQuery } from "./middleware";
 import { getDb } from "./queries/connection";
 import { beerSessions, transactions, products } from "@db/schema";
 import { eq, and, desc } from "drizzle-orm";
+import type Database from "better-sqlite3";
 import { customAlphabet } from "nanoid";
 
 const nanoid = customAlphabet("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789", 8);
 
+const MAX_QUANTITY = 100;
+const paymentMethod = z.enum([
+  "cash_bs",
+  "cash_usd",
+  "point_of_sale",
+]);
+
+/** Load the first active product of the user's business. */
+async function getActiveProduct(db: ReturnType<typeof getDb>, businessId: number) {
+  const rows = await db
+    .select()
+    .from(products)
+    .where(
+      and(
+        eq(products.businessId, businessId),
+        eq(products.isActive, 1)
+      )
+    )
+    .limit(1);
+  return rows[0] ?? null;
+}
+
 export const sessionsRouter = createRouter({
   // Crear nueva sesion (desde caja - venta nueva)
-  create: authedQuery
+  create: cashierQuery
     .input(
       z.object({
         customerName: z.string().optional(),
-        quantity: z.number().min(1),
-        paymentMethod: z.enum(["cash_bs", "cash_usd", "point_of_sale"]),
-        totalPaidUsd: z.coerce.number(),
-        totalPaidBs: z.coerce.number(),
+        quantity: z.number().min(1).max(MAX_QUANTITY),
+        paymentMethod,
+        // Accepted but IGNORED: the server computes the total from the price.
+        totalPaidUsd: z.coerce.number().optional().default(0),
+        totalPaidBs: z.coerce.number().optional().default(0),
       })
     )
     .mutation(async ({ input, ctx }) => {
       const db = getDb();
       const sessionId = `BIR-${nanoid()}`;
 
-      // Get product to calculate prices
-      const productList = await db
-        .select()
-        .from(products)
-        .where(eq(products.businessId, ctx.user.businessId))
-        .limit(1);
-
-      if (!productList[0]) {
+      const product = await getActiveProduct(db, ctx.user.businessId);
+      if (!product) {
         throw new Error("No hay productos configurados");
       }
 
-      const unitPrice = productList[0].unitPriceUsd;
-      const totalUsd = unitPrice * input.quantity;
+      // Server-side total: never trust the client for money.
+      const totalUsd = product.unitPriceUsd * input.quantity;
+      const totalPaidUsd = totalUsd;
+      const totalPaidBs = product.unitPriceBs * input.quantity;
 
-      // Create session
       db.insert(beerSessions).values({
         id: sessionId,
         businessId: ctx.user.businessId,
@@ -46,12 +65,11 @@ export const sessionsRouter = createRouter({
         totalBirras: input.quantity,
         remainingBirras: input.quantity,
         paymentMethod: input.paymentMethod,
-        totalPaidUsd: totalUsd,
-        totalPaidBs: input.totalPaidBs,
+        totalPaidUsd,
+        totalPaidBs,
         status: "active",
       }).run();
 
-      // Create transaction record
       db.insert(transactions).values({
         sessionId,
         type: "purchase",
@@ -60,18 +78,19 @@ export const sessionsRouter = createRouter({
         deviceType: "cashier",
       }).run();
 
-      return { sessionId, totalUsd, unitPrice };
+      return { sessionId, totalUsd, unitPrice: product.unitPriceUsd };
     }),
 
   // Recargar birras a sesion existente (desde caja)
-  reload: authedQuery
+  reload: cashierQuery
     .input(
       z.object({
-        sessionId: z.string(),
-        quantity: z.number().min(1),
-        paymentMethod: z.enum(["cash_bs", "cash_usd", "point_of_sale"]),
-        totalPaidUsd: z.coerce.number(),
-        totalPaidBs: z.coerce.number(),
+        sessionId: z.string().min(1),
+        quantity: z.number().min(1).max(MAX_QUANTITY),
+        paymentMethod,
+        // Accepted for revenue bookkeeping; totals are recomputed server-side.
+        totalPaidUsd: z.coerce.number().optional().default(0),
+        totalPaidBs: z.coerce.number().optional().default(0),
       })
     )
     .mutation(async ({ input, ctx }) => {
@@ -96,6 +115,12 @@ export const sessionsRouter = createRouter({
         throw new Error("Esta sesion no esta activa");
       }
 
+      const product = await getActiveProduct(db, ctx.user.businessId);
+      const unitPriceUsd = product?.unitPriceUsd ?? session[0].totalPaidUsd / session[0].totalBirras;
+      const unitPriceBs = product?.unitPriceBs ?? session[0].totalPaidBs / session[0].totalBirras;
+      const revenueUsd = input.totalPaidUsd > 0 ? input.totalPaidUsd : unitPriceUsd * input.quantity;
+      const revenueBs = input.totalPaidBs > 0 ? input.totalPaidBs : unitPriceBs * input.quantity;
+
       const newTotal = session[0].totalBirras + input.quantity;
       const newRemaining = session[0].remainingBirras + input.quantity;
 
@@ -104,6 +129,8 @@ export const sessionsRouter = createRouter({
         .set({
           totalBirras: newTotal,
           remainingBirras: newRemaining,
+          totalPaidUsd: session[0].totalPaidUsd + revenueUsd,
+          totalPaidBs: session[0].totalPaidBs + revenueBs,
           updatedAt: new Date(),
         })
         .where(eq(beerSessions.id, input.sessionId));
@@ -112,6 +139,8 @@ export const sessionsRouter = createRouter({
         sessionId: input.sessionId,
         type: "reload",
         quantity: input.quantity,
+        revenueUsd,
+        revenueBs,
         operatorId: ctx.user.id,
         deviceType: "cashier",
       }).run();
@@ -124,11 +153,11 @@ export const sessionsRouter = createRouter({
     }),
 
   // Despachar birras (desde barra)
-  dispatch: authedQuery
+  dispatch: barQuery
     .input(
       z.object({
-        sessionId: z.string(),
-        quantity: z.number().min(1),
+        sessionId: z.string().min(1),
+        quantity: z.number().min(1).max(MAX_QUANTITY),
       })
     )
     .mutation(async ({ input, ctx }) => {
@@ -153,22 +182,48 @@ export const sessionsRouter = createRouter({
         throw new Error("Esta sesion no esta activa");
       }
 
-      if (session[0].remainingBirras < input.quantity) {
+      // Atomic: better-sqlite3 is synchronous, so a transaction serializes the
+      // decrement. The UPDATE computes the new value in SQL (remaining - qty)
+      // and only applies when enough stock remains, so concurrent dispatches
+      // cannot oversell.
+      const client = db.$client as Database.Database;
+      const outcome = client.transaction(() => {
+        const upd = client
+          .prepare(
+            "UPDATE beer_sessions SET remaining_birras = remaining_birras - ?, updated_at = ? WHERE id = ? AND business_id = ? AND status = 'active' AND remaining_birras >= ?"
+          )
+          .run(
+            input.quantity,
+            new Date().toISOString(),
+            input.sessionId,
+            ctx.user.businessId,
+            input.quantity
+          );
+
+        if (upd.changes === 0) {
+          return { ok: false };
+        }
+
+        const after = client
+          .prepare(
+            "SELECT remaining_birras FROM beer_sessions WHERE id = ?"
+          )
+          .get(input.sessionId) as { remaining_birras: number } | undefined;
+
+        const newRemaining = after?.remaining_birras ?? 0;
+        if (newRemaining === 0) {
+          client
+            .prepare(
+              "UPDATE beer_sessions SET status = 'closed', closed_at = ? WHERE id = ?"
+            )
+            .run(new Date().toISOString(), input.sessionId);
+        }
+        return { ok: true, newRemaining };
+      })();
+
+      if (!outcome.ok) {
         throw new Error("Saldo insuficiente");
       }
-
-      const newRemaining = session[0].remainingBirras - input.quantity;
-      const newStatus = newRemaining === 0 ? "closed" : "active";
-
-      await db
-        .update(beerSessions)
-        .set({
-          remainingBirras: newRemaining,
-          status: newStatus as "active" | "closed" | "cancelled",
-          closedAt: newRemaining === 0 ? new Date() : null,
-          updatedAt: new Date(),
-        })
-        .where(eq(beerSessions.id, input.sessionId));
 
       db.insert(transactions).values({
         sessionId: input.sessionId,
@@ -180,7 +235,7 @@ export const sessionsRouter = createRouter({
 
       return {
         success: true,
-        newRemaining,
+        newRemaining: outcome.newRemaining,
         sessionId: input.sessionId,
         customerName: session[0].customerName,
         totalBirras: session[0].totalBirras,
@@ -230,8 +285,8 @@ export const sessionsRouter = createRouter({
     return result;
   }),
 
-  // Generar QR de prueba (para admin)
-  createTest: authedQuery
+  // Generar QR de prueba (solo admin)
+  createTest: adminQuery
     .input(
       z.object({
         quantity: z.number().min(1).max(50),
