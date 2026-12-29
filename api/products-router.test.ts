@@ -90,4 +90,36 @@ describe("products-router", () => {
       caller.products.update.mutate({ id: foreignId, unitPriceUsd: 9 })
     ).rejects.toThrow(/no encontrado/i);
   });
+
+  it("create is admin-only and scoped to the admin's business", async () => {
+    const { admin, cashier } = setupDb();
+
+    // Cashier cannot create.
+    const cashierCaller = makeCaller(cashier as any);
+    await expect(
+      cashierCaller.products.create.mutate({
+        name: "Cerveza Nueva",
+        unitPriceUsd: 1,
+        unitPriceBs: 40,
+      })
+    ).rejects.toThrow(/insufficient permissions|forbidden/i);
+
+    // Admin can create inside their own business.
+    const res = await makeCaller(admin as any).products.create.mutate({
+      name: "Cerveza Nueva",
+      unitPriceUsd: 1.2,
+      unitPriceBs: 48,
+    });
+    expect(res.success).toBe(true);
+
+    const db = getDb();
+    const created = db
+      .select()
+      .from(products)
+      .where(eq(products.id, res.id))
+      .limit(1)
+      .all();
+    expect(created[0].businessId).toBe(admin.businessId);
+    expect(created[0].unitPriceUsd).toBe(1.2);
+  });
 });

@@ -5,6 +5,22 @@ import { users, businesses } from "@db/schema";
 import { eq, and } from "drizzle-orm";
 import bcrypt from "bcryptjs";
 import { createToken } from "./lib/jwt";
+import { setSessionCookie, clearSessionCookie } from "./lib/cookies";
+
+/** Count active super_admin accounts in a business (used to protect the last one). */
+async function countSuperAdmins(db: ReturnType<typeof getDb>, businessId: number) {
+  return db
+    .select({ id: users.id })
+    .from(users)
+    .where(
+      and(
+        eq(users.role, "super_admin"),
+        eq(users.businessId, businessId),
+        eq(users.isActive, 1),
+      ),
+    )
+    .all().length;
+}
 
 export const authRouter = createRouter({
   login: publicQuery
@@ -14,7 +30,7 @@ export const authRouter = createRouter({
         password: z.string().min(1),
       })
     )
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
       const db = getDb();
       const user = await db
         .select()
@@ -47,7 +63,13 @@ export const authRouter = createRouter({
         role: user[0].role,
       });
 
+      // Store the token in an httpOnly cookie (not readable by JS, mitigates
+      // XSS exfiltration). The client no longer keeps it in localStorage.
+      setSessionCookie(ctx.resHeaders, token);
+
       return {
+        // token returned for API clients / non-browser flows; the browser
+        // relies on the httpOnly cookie instead of persisting this value.
         token,
         user: {
           id: user[0].id,
@@ -58,6 +80,11 @@ export const authRouter = createRouter({
         },
       };
     }),
+
+  logout: publicQuery.mutation(async ({ ctx }) => {
+    clearSessionCookie(ctx.resHeaders);
+    return { success: true };
+  }),
 
   me: publicQuery.query(async ({ ctx }) => {
     if (!ctx.user) return null;
@@ -155,6 +182,15 @@ export const authRouter = createRouter({
         throw new Error("Este email ya esta registrado");
       }
 
+      // Guard: one super_admin per business. Prevents unbounded privilege
+      // escalation — an admin cannot keep minting new super_admin accounts.
+      if (input.role === "super_admin") {
+        const admins = await countSuperAdmins(db, ctx.user.businessId);
+        if (admins > 0) {
+          throw new Error("Ya existe un administrador en tu licoreria");
+        }
+      }
+
       const hashedPassword = await bcrypt.hash(input.password, 10);
 
       await db.insert(users).values({
@@ -182,6 +218,33 @@ export const authRouter = createRouter({
     .mutation(async ({ input, ctx }) => {
       const db = getDb();
       const { id, ...data } = input;
+
+      // Load the target row (scoped to the admin's own business) to decide
+      // whether the change would strip the last super_admin.
+      const target = await db
+        .select({ id: users.id, role: users.role, isActive: users.isActive })
+        .from(users)
+        .where(and(eq(users.id, id), eq(users.businessId, ctx.user.businessId)))
+        .limit(1);
+
+      if (!target[0]) {
+        throw new Error("Usuario no encontrado en tu licoreria");
+      }
+
+      // If this edit removes super_admin status (via role change or
+      // deactivation) and it is the only active super_admin in the business,
+      // block it to avoid locking everyone out.
+      const losesSuperAdmin =
+        target[0].role === "super_admin" &&
+        ((data.role !== undefined && data.role !== "super_admin") ||
+          (data.isActive !== undefined && data.isActive !== 1));
+      if (losesSuperAdmin) {
+        const admins = await countSuperAdmins(db, ctx.user.businessId);
+        if (admins <= 1) {
+          throw new Error("No puedes quitar al último administrador");
+        }
+      }
+
       // Scope to the admin's own business to prevent cross-tenant edits.
       const result = await db
         .update(users)

@@ -44,7 +44,7 @@ end-to-end (login → create → scan → dispatch) ✅ sobre el servidor dev.
 - `exchange-router.test.ts` (6): get; update admin-only; tasa positiva; sync admin-only; sync parse + invalid (fetch mock).
 - `scan-router.test.ts` (6): válido, URL `/s/<id>`, desconocido, otro negocio, garbage, sesión cerrada.
 - `session-id.test.ts` (6): parseo unitario.
-- **Total 38 tests, todos pasando.**
+- **Total 42 tests, todos pasando.**
 
 ## Orden de ejecución (real)
 Fase 0 → 1 → 2 → 5 → 3 → 4 → limpieza final. `tsc`, `eslint`, `test` verdes.
@@ -60,6 +60,48 @@ Smoke test de flujo completo sobre el dev server confirmado (post-limpieza).
 - **Limpieza UI/dependencias**: eliminados **37 componentes shadcn UI no usados**
   (quedan 16) y **45 packages** (`@radix-ui/*` sobrantes, embla, cmdk, vaul,
   input-otp, react-day-picker, react-resizable-panels, tw-animate-css).
+
+## Pendientes resueltos (tercera ronda — code review)
+Revisión profunda de todo el backend + frontend. Aplicada la siguiente
+correción (prioridades 1-5 de seguridad/robustez + 6-8 de calidad):
+
+1. **Cookie httpOnly (seguridad)**: el token ya NO se guarda en `localStorage`
+   y el cliente no envía `Authorization: Bearer`. El login establece una cookie
+   `tubirra_session` httpOnly+Secure+SameSite (`api/lib/cookies.ts`,
+   `auth-router.ts`). `context.ts` lee la cookie (Bearer como fallback para
+   API/CLI). Se quitaron `localStorage` de `trpc.tsx`, `useAuth.ts` y el fetch
+   directo del scanner en `BarMode.tsx`. Se añadió `auth.logout` que limpia la
+   cookie server-side.
+2. **Cabeceras de seguridad + rate limit (`api/boot.ts`)**: middleware
+   helmet-style (CSP, X-Content-Type-Options, X-Frame-Options, Referrer-Policy)
+   y límite de rate para `auth.login` (10 intentos / 15 min, 429 + Retry-After).
+3. **`exchange.sync` (robustez)**: timeout de 8s via AbortController + allowlist
+   del host `pydolarve.org` (mitiga SSRF/hang del upstream).
+4. **`sessions.reload` atómico**: read-modify-write y insert de transacción en
+   una única transacción de better-sqlite3 (igual rigor que `dispatch`).
+5. **Guard del último super_admin**: `createUser` permite solo 1 super_admin por
+   negocio; `updateUser` bloquea demotar/desactivar al último (no deja el negocio
+   sin admin).
+6. **Dashboard en SQL**: `cashier`/`admin` usan `SUM`/`COUNT` en SQL en vez de
+   reducir en JS; `daily` usa `leftJoin` (consistente con el resto).
+7. **`products.create`** + `list` filtra inactivos para cajera/barra (admin ve
+   todos). Endpoint admin-only, scoped por negocio.
+8. **Limpieza de código muerto**: eliminados `AuthLayoutSkeleton.tsx`,
+   `use-mobile.ts`, `const.ts` (`LOGIN_PATH`), constantes muertas de
+   `contracts/constants.ts` (`Session`, `Paths`). `Login.tsx`: se quitó el
+   `step` de rol muerto y la duplicación de `onSuccess`.
+9. **Bug de timestamps corregido**: `dispatch`/`reload` escribían `ISO string` en
+   columnas `integer` (mode timestamp = segundos). Ahora escriben segundos
+   enteros, consistentes con drizzle.
+
+**Tests nuevos (38 → 42)**: cookie httpOnly en login; `createUser` bloquea el
+segundo super_admin; `updateUser` no demota al último; `products.create`
+admin-only/scoped.
+
+**Smoke test real (dev server)**: login → cookie httpOnly+Secure; cabeceras
+de seguridad presentes; rate limit 429 tras 10 intentos; auth.me, create,
+scan.validate, dispatch y dashboard (cashier/admin/daily) sobre la cookie
+funcionan; timestamps enteros consistentes.
 
 ## Riesgos / deuda
 - `better-sqlite3` nativo requiere build tools en otros entornos (documentado en README).

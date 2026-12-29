@@ -1,18 +1,11 @@
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { useAuth } from "@/hooks/useAuth";
-import { ShoppingCart, Beer, Settings, Loader2 } from "lucide-react";
-import { cn } from "@/lib/utils";
-import type { UserRole } from "@/hooks/useAuth";
+import { Loader2 } from "lucide-react";
 
 export default function Login() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [step] = useState<"login" | "role">("login");
-  const [loginData, setLoginData] = useState<{
-    token: string;
-    user: { id: number; name: string; email: string; role: UserRole };
-  } | null>(null);
 
   const { login, loginLoading } = useAuth();
   const navigate = useNavigate();
@@ -21,32 +14,13 @@ export default function Login() {
     e.preventDefault();
     if (!email || !password) return;
 
-    login(
-      { email, password },
-      {
-        onSuccess: (data) => {
-          setLoginData(data);
-          setTimeout(() => {
-            navigate("/mode");
-          }, 300);
-        },
-      }
-    );
-  };
-
-  const handleRoleSelect = (role: UserRole) => {
-    if (!loginData) return;
-    switch (role) {
-      case "super_admin":
-        navigate("/admin");
-        break;
-      case "cashier":
-        navigate("/cashier");
-        break;
-      case "bartender":
-        navigate("/bar");
-        break;
-    }
+    // The hook invalidates the session after login; the httpOnly cookie is
+    // already set server-side. Navigate to the role selector.
+    login({ email, password }, {
+      onSuccess: () => {
+        navigate("/mode");
+      },
+    });
   };
 
   return (
@@ -59,12 +33,7 @@ export default function Login() {
     >
       <div className="w-full max-w-[400px]">
         {/* Login Card */}
-        <div
-          className={cn(
-            "rounded-2xl bg-white p-10 shadow-2xl transition-all duration-400",
-            step === "role" && "opacity-0 scale-95 pointer-events-none hidden"
-          )}
-        >
+        <div className="rounded-2xl bg-white p-10 shadow-2xl transition-all duration-400">
           {/* Logo */}
           <div className="mb-6 flex flex-col items-center">
             <img
@@ -118,38 +87,6 @@ export default function Login() {
           </form>
 
         </div>
-
-        {/* Role Selector (shown after login) */}
-        {step === "role" && loginData && (
-          <div className="rounded-2xl bg-white p-8 shadow-2xl">
-            <h2 className="mb-6 text-center text-xl font-bold text-[#0f172a]">
-              Selecciona tu modo
-            </h2>
-            <div className="grid grid-cols-3 gap-3">
-              <button
-                onClick={() => handleRoleSelect("cashier")}
-                className="flex flex-col items-center gap-2 rounded-xl border-2 border-slate-100 p-4 transition-all hover:border-blue-500 hover:bg-blue-50"
-              >
-                <ShoppingCart className="h-8 w-8 text-blue-500" />
-                <span className="text-sm font-medium">Cajera</span>
-              </button>
-              <button
-                onClick={() => handleRoleSelect("bartender")}
-                className="flex flex-col items-center gap-2 rounded-xl border-2 border-slate-100 p-4 transition-all hover:border-green-500 hover:bg-green-50"
-              >
-                <Beer className="h-8 w-8 text-green-500" />
-                <span className="text-sm font-medium">Barra</span>
-              </button>
-              <button
-                onClick={() => handleRoleSelect("super_admin")}
-                className="flex flex-col items-center gap-2 rounded-xl border-2 border-slate-100 p-4 transition-all hover:border-purple-500 hover:bg-purple-50"
-              >
-                <Settings className="h-8 w-8 text-purple-500" />
-                <span className="text-sm font-medium">Admin</span>
-              </button>
-            </div>
-          </div>
-        )}
       </div>
     </div>
   );

@@ -48,6 +48,7 @@ describe("exchange-router", () => {
       "fetch",
       vi.fn().mockResolvedValue({
         ok: true,
+        headers: new Headers(),
         json: async () => ({ price: "36.5" }),
       })
     );
@@ -64,6 +65,7 @@ describe("exchange-router", () => {
       "fetch",
       vi.fn().mockResolvedValue({
         ok: true,
+        headers: new Headers(),
         json: async () => ({ unexpected: "shape" }),
       })
     );

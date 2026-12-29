@@ -2,127 +2,87 @@ import { createRouter, authedQuery } from "./middleware";
 import { getDb } from "./queries/connection";
 import { beerSessions, transactions, products, exchangeRates } from "@db/schema";
 import { eq, and, gte, sql } from "drizzle-orm";
+import type Database from "better-sqlite3";
 
 export const dashboardRouter = createRouter({
   cashier: authedQuery.query(async ({ ctx }) => {
     const db = getDb();
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
+    const client = db.$client as Database.Database;
+    const today = Math.floor(startOfDay(new Date()) / 1000);
 
-    const sessions = await db
-      .select()
-      .from(beerSessions)
-      .where(
-        and(
-          eq(beerSessions.businessId, ctx.user.businessId),
-          eq(beerSessions.cashierId, ctx.user.id),
-          gte(beerSessions.createdAt, today)
-        )
-      );
+    // Aggregate in SQL: SUM/COUNT over the filtered rows instead of loading
+    // every session into JS.
+    const agg = client
+      .prepare(
+        `SELECT
+          COALESCE(SUM(total_birras), 0) AS birras_vendidas,
+          COALESCE(SUM(total_birras - remaining_birras), 0) AS birras_despachadas,
+          COALESCE(SUM(total_paid_usd), 0) AS ventas_usd,
+          COALESCE(SUM(total_paid_bs), 0) AS ventas_bs
+        FROM beer_sessions
+        WHERE business_id = ? AND cashier_id = ? AND created_at >= ?`
+      )
+      .get(ctx.user.businessId, ctx.user.id, today) as {
+      birras_vendidas: number;
+      birras_despachadas: number;
+      ventas_usd: number;
+      ventas_bs: number;
+    };
 
-    const birrasVendidas = sessions.reduce(
-      (acc, s) => acc + s.totalBirras,
-      0
-    );
-    const birrasDespachadas = sessions.reduce(
-      (acc, s) => acc + (s.totalBirras - s.remainingBirras),
-      0
-    );
-    const ventasUsd = sessions.reduce(
-      (acc, s) => acc + (s.totalPaidUsd || 0),
-      0
-    );
-    const ventasBs = sessions.reduce(
-      (acc, s) => acc + (s.totalPaidBs || 0),
-      0
-    );
-
-    // Get product info
     const productList = await db
       .select()
       .from(products)
       .where(eq(products.businessId, ctx.user.businessId))
       .limit(1);
 
-    // Get exchange rate
-    const rate = await db
-      .select()
-      .from(exchangeRates)
-      .orderBy(sql`${exchangeRates.fetchedAt} DESC`)
-      .limit(1);
+    const rate = await latestRate(db);
 
-      return {
-        birrasVendidas,
-        birrasDespachadas,
-      ventasUsd: ventasUsd.toFixed(2),
-      ventasBs: ventasBs.toFixed(2),
+    return {
+      birrasVendidas: agg.birras_vendidas,
+      birrasDespachadas: agg.birras_despachadas,
+      ventasUsd: agg.ventas_usd.toFixed(2),
+      ventasBs: agg.ventas_bs.toFixed(2),
       unitPrice: productList[0]?.unitPriceUsd || 0.8,
-      exchangeRate: rate[0]?.rateUsdToBs || 40,
+      exchangeRate: rate,
     };
   }),
 
   admin: authedQuery.query(async ({ ctx }) => {
     const db = getDb();
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
+    const client = db.$client as Database.Database;
+    const today = Math.floor(startOfDay(new Date()) / 1000);
 
-    const thirtyDaysAgo = new Date();
-    thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+    // Totals across the whole business, aggregated in SQL.
+    const agg = client
+      .prepare(
+        `SELECT
+          COALESCE(SUM(total_birras), 0) AS total_vendidas,
+          COALESCE(SUM(total_birras - remaining_birras), 0) AS total_despachadas,
+          COALESCE(SUM(total_paid_usd), 0) AS ingresos_usd,
+          COALESCE(SUM(total_paid_bs), 0) AS ingresos_bs,
+          COUNT(*) FILTER (WHERE status = 'active') AS pulseras_activas,
+          COALESCE(SUM(CASE WHEN created_at >= ? THEN total_birras ELSE 0 END), 0) AS birras_hoy,
+          COALESCE(SUM(CASE WHEN payment_method = 'cash_usd' THEN 1 ELSE 0 END), 0) AS cash_usd,
+          COALESCE(SUM(CASE WHEN payment_method = 'cash_bs' THEN 1 ELSE 0 END), 0) AS cash_bs,
+          COALESCE(SUM(CASE WHEN payment_method = 'point_of_sale' THEN 1 ELSE 0 END), 0) AS pos
+        FROM beer_sessions
+        WHERE business_id = ?`
+      )
+      .get(today, ctx.user.businessId) as {
+      total_vendidas: number;
+      total_despachadas: number;
+      ingresos_usd: number;
+      ingresos_bs: number;
+      pulseras_activas: number;
+      birras_hoy: number;
+      cash_usd: number;
+      cash_bs: number;
+      pos: number;
+    };
 
-    // All sessions for this business
-    const allSessions = await db
-      .select()
-      .from(beerSessions)
-      .where(eq(beerSessions.businessId, ctx.user.businessId));
+    const rate = await latestRate(db);
 
-    // Total metrics
-    const totalBirrasVendidas = allSessions.reduce(
-      (acc, s) => acc + s.totalBirras,
-      0
-    );
-    const totalBirrasDespachadas = allSessions.reduce(
-      (acc, s) => acc + (s.totalBirras - s.remainingBirras),
-      0
-    );
-    const totalIngresosUsd = allSessions.reduce(
-      (acc, s) => acc + (s.totalPaidUsd || 0),
-      0
-    );
-    const totalIngresosBs = allSessions.reduce(
-      (acc, s) => acc + (s.totalPaidBs || 0),
-      0
-    );
-    const pulserasActivas = allSessions.filter(
-      (s) => s.status === "active"
-    ).length;
-
-    // Sessions today
-    const todaySessions = allSessions.filter(
-      (s) => new Date(s.createdAt) >= today
-    );
-    const birrasHoy = todaySessions.reduce(
-      (acc, s) => acc + s.totalBirras,
-      0
-    );
-
-    // Exchange rate
-    const rate = await db
-      .select()
-      .from(exchangeRates)
-      .orderBy(sql`${exchangeRates.fetchedAt} DESC`)
-      .limit(1);
-
-    // Payment method breakdown
-    const cashUsd = allSessions.filter(
-      (s) => s.paymentMethod === "cash_usd"
-    ).length;
-    const cashBs = allSessions.filter(
-      (s) => s.paymentMethod === "cash_bs"
-    ).length;
-    const pos = allSessions.filter(
-      (s) => s.paymentMethod === "point_of_sale"
-    ).length;
-    const totalPayments = cashUsd + cashBs + pos || 1;
+    const totalPayments = agg.cash_usd + agg.cash_bs + agg.pos || 1;
 
     // Recent transactions for the whole business (not just the viewer's own).
     const recentTx = await db
@@ -143,17 +103,17 @@ export const dashboardRouter = createRouter({
       .limit(10);
 
     return {
-      totalBirrasVendidas,
-      totalBirrasDespachadas,
-      totalIngresosUsd: totalIngresosUsd.toFixed(2),
-      totalIngresosBs: totalIngresosBs.toFixed(2),
-      pulserasActivas,
-      birrasHoy,
-      exchangeRate: rate[0]?.rateUsdToBs || "40.00",
+      totalBirrasVendidas: agg.total_vendidas,
+      totalBirrasDespachadas: agg.total_despachadas,
+      totalIngresosUsd: agg.ingresos_usd.toFixed(2),
+      totalIngresosBs: agg.ingresos_bs.toFixed(2),
+      pulserasActivas: agg.pulseras_activas,
+      birrasHoy: agg.birras_hoy,
+      exchangeRate: rate,
       paymentMethods: {
-        cashUsd: Math.round((cashUsd / totalPayments) * 100),
-        cashBs: Math.round((cashBs / totalPayments) * 100),
-        pos: Math.round((pos / totalPayments) * 100),
+        cashUsd: Math.round((agg.cash_usd / totalPayments) * 100),
+        cashBs: Math.round((agg.cash_bs / totalPayments) * 100),
+        pos: Math.round((agg.pos / totalPayments) * 100),
       },
       recentTransactions: recentTx,
     };
@@ -161,10 +121,10 @@ export const dashboardRouter = createRouter({
 
   daily: authedQuery.query(async ({ ctx }) => {
     const db = getDb();
-    const sevenDaysAgo = new Date();
-    sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 6);
-    sevenDaysAgo.setHours(0, 0, 0, 0);
+    const sevenDaysAgo = startOfDay(new Date(Date.now() - 6 * 86400000));
 
+    // leftJoin so transactions without a session are still counted, matching
+    // the other dashboard endpoints.
     const txData = await db
       .select({
         type: transactions.type,
@@ -172,11 +132,12 @@ export const dashboardRouter = createRouter({
         createdAt: transactions.createdAt,
       })
       .from(transactions)
-      .innerJoin(beerSessions, eq(transactions.sessionId, beerSessions.id))
+      .leftJoin(beerSessions, eq(transactions.sessionId, beerSessions.id))
       .where(
         and(
+          sql`${beerSessions.businessId} IS NOT NULL`,
           eq(beerSessions.businessId, ctx.user.businessId),
-          gte(transactions.createdAt, sevenDaysAgo)
+          gte(transactions.createdAt, new Date(sevenDaysAgo))
         )
       )
       .orderBy(sql`${transactions.createdAt} ASC`);
@@ -199,3 +160,18 @@ export const dashboardRouter = createRouter({
     return Object.values(days);
   }),
 });
+
+function startOfDay(d: Date): number {
+  const x = new Date(d);
+  x.setHours(0, 0, 0, 0);
+  return x.getTime();
+}
+
+async function latestRate(db: ReturnType<typeof getDb>): Promise<number | string> {
+  const rate = await db
+    .select()
+    .from(exchangeRates)
+    .orderBy(sql`${exchangeRates.fetchedAt} DESC`)
+    .limit(1);
+  return rate[0]?.rateUsdToBs || "40.00";
+}

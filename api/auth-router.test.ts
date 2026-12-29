@@ -1,8 +1,9 @@
 import { describe, it, expect } from "vitest";
-import { setupDb, makeCaller } from "./test/helpers";
+import { setupDb, makeCaller, callerFactory } from "./test/helpers";
 import { getDb } from "./queries/connection";
 import { users } from "@db/schema";
 import { eq } from "drizzle-orm";
+import type { TrpcContext } from "./context";
 
 describe("auth-router", () => {
   it("login succeeds with valid credentials", async () => {
@@ -119,4 +120,70 @@ describe("auth-router", () => {
       .all();
     expect(updated[0].name).toBe("Admin Renamed");
   });
+
+  it("login sets an httpOnly session cookie", async () => {
+    const { caller, resHeaders } = makeCallerWithHeaders();
+    await caller.auth.login.mutate({
+      email: "admin@tubirra.ve",
+      password: "admin123",
+    });
+
+    const setCookie = resHeaders.get("set-cookie") || "";
+    expect(setCookie).toContain("tubirra_session=");
+    expect(setCookie).toContain("HttpOnly");
+    expect(setCookie).toContain("Path=/");
+  });
+
+  it("createUser refuses to mint a second super_admin", async () => {
+    const { admin } = setupDb();
+    const caller = makeCaller(admin as any);
+
+    // A business already has an admin; creating another must be blocked.
+    await expect(
+      caller.auth.createUser.mutate({
+        name: "Second Admin",
+        email: "second@tubirra.ve",
+        password: "second123",
+        role: "super_admin",
+      })
+    ).rejects.toThrow(/administrador/i);
+  });
+
+  it("updateUser cannot demote the last super_admin", async () => {
+    const { admin } = setupDb();
+    const caller = makeCaller(admin as any);
+
+    // Only one super_admin exists; demoting it must be blocked.
+    await expect(
+      caller.auth.updateUser.mutate({
+        id: admin.id,
+        role: "cashier",
+      })
+    ).rejects.toThrow(/no puedes quitar/i);
+  });
 });
+
+/** makeCaller variant that exposes the response Headers so tests can assert
+ *  on Set-Cookie. */
+function makeCallerWithHeaders() {
+  const resHeaders = new Headers();
+  const ctx: TrpcContext = {
+    req: new Request("http://localhost"),
+    resHeaders,
+  };
+  const raw = callerFactory(ctx);
+  const wrap = (p: any): any =>
+    new Proxy(p, {
+      get(target, prop) {
+        if (prop === "mutate" || prop === "query") {
+          return (input?: unknown) => target(input);
+        }
+        const v = target[prop];
+        if (v && (typeof v === "object" || typeof v === "function")) {
+          return wrap(v);
+        }
+        return v;
+      },
+    });
+  return { caller: wrap(raw), resHeaders };
+}

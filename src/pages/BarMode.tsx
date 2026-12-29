@@ -65,11 +65,9 @@ export function BarMode() {
             `/api/trpc/scan.validate?input=${encodeURIComponent(
               JSON.stringify({ json: { sessionId: text.trim(), deviceType: "bar" } })
             )}`,
-            {
-              headers: {
-                Authorization: `Bearer ${localStorage.getItem("tubirra_token") || ""}`,
-              },
-            }
+            // Same-origin fetch: the httpOnly session cookie is sent
+            // automatically, so no Authorization header or localStorage token.
+            { credentials: "include" }
           );
           const json = await res.json();
           const data = json.result?.data?.json;

@@ -4,6 +4,7 @@ import { verifyToken } from "./lib/jwt";
 import { getDb } from "./queries/connection";
 import { users } from "@db/schema";
 import { eq } from "drizzle-orm";
+import { SESSION_COOKIE } from "./lib/cookies";
 
 export type TrpcContext = {
   req: Request;
@@ -11,15 +12,31 @@ export type TrpcContext = {
   user?: User;
 };
 
+/** Resolve the bearer token from the httpOnly session cookie (primary) or the
+ *  Authorization header (fallback for non-browser API clients). */
+function extractToken(req: Request): string | null {
+  const cookie = req.headers.get("cookie") || "";
+  for (const part of cookie.split(";")) {
+    const [name, ...rest] = part.trim().split("=");
+    if (name === SESSION_COOKIE) {
+      return decodeURIComponent(rest.join("=")) || null;
+    }
+  }
+  const authHeader = req.headers.get("authorization");
+  if (authHeader?.startsWith("Bearer ")) {
+    return authHeader.slice(7);
+  }
+  return null;
+}
+
 export async function createContext(
   opts: FetchCreateContextFnOptions,
 ): Promise<TrpcContext> {
   const ctx: TrpcContext = { req: opts.req, resHeaders: opts.resHeaders };
 
   try {
-    const authHeader = opts.req.headers.get("authorization");
-    if (authHeader?.startsWith("Bearer ")) {
-      const token = authHeader.slice(7);
+    const token = extractToken(opts.req);
+    if (token) {
       const payload = await verifyToken(token);
       if (payload) {
         const db = getDb();

@@ -121,33 +121,72 @@ export const sessionsRouter = createRouter({
       const revenueUsd = input.totalPaidUsd > 0 ? input.totalPaidUsd : unitPriceUsd * input.quantity;
       const revenueBs = input.totalPaidBs > 0 ? input.totalPaidBs : unitPriceBs * input.quantity;
 
-      const newTotal = session[0].totalBirras + input.quantity;
-      const newRemaining = session[0].remainingBirras + input.quantity;
+      const client = db.$client as Database.Database;
 
-      await db
-        .update(beerSessions)
-        .set({
-          totalBirras: newTotal,
-          remainingBirras: newRemaining,
-          totalPaidUsd: session[0].totalPaidUsd + revenueUsd,
-          totalPaidBs: session[0].totalPaidBs + revenueBs,
-          updatedAt: new Date(),
-        })
-        .where(eq(beerSessions.id, input.sessionId));
+      // Atomic: the read-modify-write of totals and the transaction insert are
+      // serialized inside a single better-sqlite3 transaction so concurrent
+      // reloads cannot interleave (mirrors the dispatch guard).
+      const outcome = client.transaction(() => {
+        const row = client
+          .prepare(
+            "SELECT total_birras, remaining_birras, total_paid_usd, total_paid_bs FROM beer_sessions WHERE id = ? AND business_id = ? AND status = 'active'"
+          )
+          .get(input.sessionId, ctx.user.businessId) as
+          | {
+              total_birras: number;
+              remaining_birras: number;
+              total_paid_usd: number;
+              total_paid_bs: number;
+            }
+          | undefined;
 
-      db.insert(transactions).values({
-        sessionId: input.sessionId,
-        type: "reload",
-        quantity: input.quantity,
-        revenueUsd,
-        revenueBs,
-        operatorId: ctx.user.id,
-        deviceType: "cashier",
-      }).run();
+        if (!row) return { ok: false };
+
+        const newTotal = row.total_birras + input.quantity;
+        const newRemaining = row.remaining_birras + input.quantity;
+
+        // drizzle stores timestamps as integer seconds (mode: "timestamp"),
+        // so raw writes must use seconds, not ISO strings.
+        const now = Math.floor(Date.now() / 1000);
+
+        client
+          .prepare(
+            "UPDATE beer_sessions SET total_birras = ?, remaining_birras = ?, total_paid_usd = ?, total_paid_bs = ?, updated_at = ? WHERE id = ? AND status = 'active'"
+          )
+          .run(
+            newTotal,
+            newRemaining,
+            row.total_paid_usd + revenueUsd,
+            row.total_paid_bs + revenueBs,
+            now,
+            input.sessionId,
+          );
+
+        client
+          .prepare(
+            "INSERT INTO transactions (session_id, type, quantity, revenue_usd, revenue_bs, operator_id, device_type, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+          )
+          .run(
+            input.sessionId,
+            "reload",
+            input.quantity,
+            revenueUsd,
+            revenueBs,
+            ctx.user.id,
+            "cashier",
+            now,
+          );
+
+        return { ok: true, newRemaining, newTotal };
+      })();
+
+      if (!outcome.ok) {
+        throw new Error("Esta sesion no esta activa");
+      }
 
       return {
         success: true,
-        newRemaining,
+        newRemaining: outcome.newRemaining,
         sessionId: input.sessionId,
       };
     }),
@@ -187,6 +226,9 @@ export const sessionsRouter = createRouter({
       // and only applies when enough stock remains, so concurrent dispatches
       // cannot oversell.
       const client = db.$client as Database.Database;
+      // drizzle stores timestamps as integer seconds (mode: "timestamp"), so
+      // raw writes must use seconds, not ISO strings.
+      const now = Math.floor(Date.now() / 1000);
       const outcome = client.transaction(() => {
         const upd = client
           .prepare(
@@ -194,7 +236,7 @@ export const sessionsRouter = createRouter({
           )
           .run(
             input.quantity,
-            new Date().toISOString(),
+            now,
             input.sessionId,
             ctx.user.businessId,
             input.quantity
@@ -216,7 +258,7 @@ export const sessionsRouter = createRouter({
             .prepare(
               "UPDATE beer_sessions SET status = 'closed', closed_at = ? WHERE id = ?"
             )
-            .run(new Date().toISOString(), input.sessionId);
+            .run(now, input.sessionId);
         }
         return { ok: true, newRemaining };
       })();

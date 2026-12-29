@@ -7,11 +7,40 @@ import { eq, and } from "drizzle-orm";
 export const productsRouter = createRouter({
   list: authedQuery.query(async ({ ctx }) => {
     const db = getDb();
-    return db
+    // Admins see every product (incl. inactive, so they can reactivate);
+    // cashier/bartender only see active products.
+    const rows = await db
       .select()
       .from(products)
       .where(eq(products.businessId, ctx.user.businessId));
+    return ctx.user.role === "super_admin" ? rows : rows.filter((p) => p.isActive === 1);
   }),
+
+  // Admin-only: create a product inside the admin's own business.
+  create: adminQuery
+    .input(
+      z.object({
+        name: z.string().min(1),
+        unitPriceUsd: z.coerce.number().positive(),
+        unitPriceBs: z.coerce.number().nonnegative(),
+        isActive: z.union([z.literal(0), z.literal(1)]).optional(),
+      })
+    )
+    .mutation(async ({ input, ctx }) => {
+      const db = getDb();
+      const result = db
+        .insert(products)
+        .values({
+          name: input.name,
+          businessId: ctx.user.businessId,
+          unitPriceUsd: input.unitPriceUsd,
+          unitPriceBs: input.unitPriceBs,
+          isActive: input.isActive ?? 1,
+        })
+        .returning({ id: products.id })
+        .all();
+      return { success: true, id: result[0].id };
+    }),
 
   getById: authedQuery
     .input(z.object({ id: z.number() }))

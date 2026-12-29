@@ -14,10 +14,10 @@ const trpcClient = trpc.createClient({
     httpBatchLink({
       url: "/api/trpc",
       transformer: superjson,
-      headers() {
-        const token = localStorage.getItem("tubirra_token");
-        return token ? { Authorization: `Bearer ${token}` } : {};
-      },
+      // The session token lives in an httpOnly cookie set by the server, so
+      // the client sends no Authorization header and never touches localStorage
+      // (the token is not readable by JS, which mitigates XSS exfiltration).
+      // credentials: "include" makes the browser attach the cookie.
       fetch(input, init) {
         return globalThis.fetch(input, {
           ...(init ?? {}),

@@ -25,18 +25,30 @@ export function useAuth() {
     retry: false,
   });
 
+  // The server sets an httpOnly cookie on successful login, so the client
+  // only needs to refetch the session; it never stores the token locally.
   const loginMutation = trpc.auth.login.useMutation({
-    onSuccess: (data) => {
-      localStorage.setItem("tubirra_token", data.token);
+    onSuccess: () => {
       utils.invalidate();
     },
   });
 
+  // Clear the cookie server-side (the httpOnly cookie cannot be removed from
+  // the client), then reset state and go to login.
+  const logoutMutation = trpc.auth.logout.useMutation();
+
   const logout = useCallback(() => {
-    localStorage.removeItem("tubirra_token");
-    utils.invalidate();
-    window.location.href = "/login";
-  }, [utils]);
+    logoutMutation.mutate(undefined, {
+      onSuccess: () => {
+        utils.invalidate();
+        window.location.href = "/login";
+      },
+      onError: () => {
+        utils.invalidate();
+        window.location.href = "/login";
+      },
+    });
+  }, [utils, logoutMutation]);
 
   return useMemo(() => {
     const authUser = user

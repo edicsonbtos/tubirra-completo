@@ -42,11 +42,27 @@ export const exchangeRouter = createRouter({
     }),
 
   sync: adminQuery.mutation(async () => {
+    const SYNC_URL = "https://pydolarve.org/api/v1/dollar?page=bcv";
+    // Hard-coded upstream only (no user input) and enforce an allowlist of the
+    // host so the fetch can never be redirected to an internal address (SSRF).
+    const SYNC_HOST = "pydolarve.org";
     try {
-      const res = await fetch(
-        "https://pydolarve.org/api/v1/dollar?page=bcv"
-      );
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 8000);
+      let res: Response;
+      try {
+        res = await fetch(SYNC_URL, {
+          signal: controller.signal,
+          headers: { accept: "application/json" },
+        });
+      } finally {
+        clearTimeout(timeout);
+      }
       if (!res.ok) throw new Error("BCV API error");
+      if (res.headers.get("location")) {
+        const loc = new URL(res.headers.get("location")!, SYNC_URL);
+        if (loc.host !== SYNC_HOST) throw new Error("Respuesta inesperada del origen");
+      }
       const data = (await res.json()) as {
         price?: string | number;
         rate?: string | number;
