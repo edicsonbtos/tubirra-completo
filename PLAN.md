@@ -47,10 +47,23 @@ end-to-end (login → create → scan → dispatch) ✅ sobre el servidor dev.
 - **Total 38 tests, todos pasando.**
 
 ## Orden de ejecución (real)
-Fase 0 → 1 → 2 → 5 → 3 → 4. `tsc`, `eslint`, `test` verdes. Smoke test de flujo completo sobre el dev server confirmado.
+Fase 0 → 1 → 2 → 5 → 3 → 4 → limpieza final. `tsc`, `eslint`, `test` verdes.
+Smoke test de flujo completo sobre el dev server confirmado (post-limpieza).
+
+## Pendientes resueltos (segunda ronda)
+- **Dependencias / audit**: `npm audit` 10 → **1** (1 moderada). Se aplicaron
+  `overrides` para `mysql2`/`lodash`/`semver` (versiones parcheadas) y se actualizó
+  `react-router` a 7.18.8. La única vuln restante es `@hono/node-server` serveStatic
+  (moderada); la fija exige la major `2.x` (breaking), así que se mantiene en `1.x`.
+- **README**: reemplazado el boilerplate de Vite por el README real del proyecto
+  (setup, scripts, roles, notas técnicas).
+- **Limpieza UI/dependencias**: eliminados **37 componentes shadcn UI no usados**
+  (quedan 16) y **45 packages** (`@radix-ui/*` sobrantes, embla, cmdk, vaul,
+  input-otp, react-day-picker, react-resizable-panels, tw-animate-css).
 
 ## Riesgos / deuda
-- `better-sqlite3` nativo requiere build tools en otros entornos (documentado).
-- Vulns transitivas restantes (mysql2/lodash/node-semver) requieren update de drizzle-orm/recharts o `--force`.
-- shadcn `ui/*` permanece como boilerplate (no usado en app code); eslint ignora sus reglas de fast-refresh/purity.
+- `better-sqlite3` nativo requiere build tools en otros entornos (documentado en README).
+- Vuln moderada restante en `@hono/node-server` requiere la major `2.x` (breaking).
 - Majors rotos (hono 5, vite 8, tailwind 4, recharts 3) no se suben para no romper el prototipo.
+- `AdminDashboard` sigue con tabs/stubs (Prices/Users/Reports/SessionsActive/TestQR);
+  se pueden convertir en páginas reales en una siguiente iteración.
